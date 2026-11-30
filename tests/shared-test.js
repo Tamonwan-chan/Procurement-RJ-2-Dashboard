@@ -168,9 +168,50 @@ device('เครื่อง ก').then(p => { A = p; return A.restore(backup);
   const t = srv.tab('ใบเสนอราคา'), head = t.v[0], row = t.v.find(r => r[head.indexOf('id')] === 'W002-70'); row[head.indexOf('ลบแล้ว')] = '';
   return A.sync().then(() => assert.ok([].some.call(A.$('quote-hist').options, o => o.value === 'W002-70'), 'restored on A'));
 }).then(() => {
-  /* ข้อ 4, 6, 8 = ยังไม่ได้ส่งออก มีหน้าต่างแจ้ง 3 ครั้ง นอกนั้นต้องไม่มี error */
+  /* 12. ออกเลขล่วงหน้า (พี่โอม 29 พ.ย. 69 · PO ให้บริษัทที่ไม่ให้ยืมยา): ล็อกเลขไว้ เลขถัดไปใน Sheet ไม่กระโดด แล้วข้ามเลขที่ล็อกเมื่อเดินมาถึง */
+  const reserves = () => srv.calls.filter(c => c === 'reserve').length;
+  let asked = ''; B.window.confirm = m => { asked = m; return true; };
+  return B.sync().then(() => B.openMemo('W001-70')).then(() => {
+    const el = B.$('memo-box').querySelector('[data-f="pNo"]'); el.value = '9/2569'; el.dispatchEvent(new B.window.Event('input', { bubbles: true }));
+    const before = reserves();
+    return B.exportP().then(ok => {
+      assert.ok(ok, 'advance number exported: ' + B.memoMsg());
+      assert.ok(/^ออกเลขล่วงหน้า ภย\. 0009\/2569/.test(asked) && /เลขถัดไปยังเป็น 0007\/2569/.test(asked), 'asked first, padded to 4 digits: ' + asked);
+      assert.strictEqual(B.pNo(), '0009/2569', 'field padded');
+      assert.strictEqual(counter('ภย'), '0007/2569', 'counter does not jump');
+      assert.strictEqual(reserves(), before, 'no reserve for an advance number');
+      assert.ok(/เลขถัดไป ภย\. 0007\/2569/.test(B.memoMsg()), 'next number shown stays in sequence: ' + B.memoMsg());
+      return until(() => (quoteRow('W001-70') || {})['เลข ภ.'] === 'ภย.0009/2569', 5000, 'advance number pushed');
+    });
+  }).then(() => A.sync()).then(() => A.openMemo('W002-70')).then(() => {
+    const set = v => { const el = A.$('memo-box').querySelector('[data-f="pNo"]'); el.value = v; el.dispatchEvent(new A.window.Event('input', { bubbles: true })); };
+    set('0007/2569');
+    return A.exportP().then(ok => {
+      assert.ok(ok, 'in-sequence number still works: ' + A.memoMsg());
+      assert.strictEqual(counter('ภย'), '0008/2569');
+      set('0009/2569');                                   /* เลขที่ล็อกไว้ของอีกใบ (สูงกว่าเลขถัดไป) */
+      return A.exportP();
+    }).then(ok => {
+      assert.ok(!ok, 'locked number refused');
+      assert.ok(/0009\/2569 ออกไปแล้ว \(ล่วงหน้า\) กับใบ W001-70/.test(A.memoMsg()) && /ใช้เลข 0008\/2569/.test(A.memoMsg()), A.memoMsg());
+      set('0008/2569');
+      return A.exportP();
+    }).then(ok => {
+      assert.ok(ok, A.memoMsg());
+      assert.strictEqual(counter('ภย'), '0010/2569', 'counter skips the locked 0009');
+      /* ผู้ดูแลตั้งเลขถัดไปใน Sheet เองไปตรงเลขที่ล็อก: ส่งออกเลขนั้นไม่ได้ */
+      rows('เลขที่').find(r => r[0] === 'ภย')[1] = '0009/2569';
+      return A.sync();
+    }).then(() => A.openMemo('W002-70')).then(() => { set('0009/2569'); return A.exportP(); }).then(ok => {
+      assert.ok(!ok, 'locked number refused at the counter too');
+      assert.ok(/ใช้เลข 0010\/2569/.test(A.memoMsg()), A.memoMsg());
+      return until(() => A.errors.filter(e => /^alert: ยังไม่ได้ส่งออก/.test(e)).length === 5, 2000, 'last refusal pops up');
+    });
+  });
+}).then(() => {
+  /* ข้อ 4, 6, 8, 12 (2 ครั้ง) = ยังไม่ได้ส่งออก มีหน้าต่างแจ้ง 5 ครั้ง นอกนั้นต้องไม่มี error */
   const popups = A.errors.filter(e => /^alert: ยังไม่ได้ส่งออก/.test(e));
-  assert.strictEqual(popups.length, 3, popups.join('\n'));
+  assert.strictEqual(popups.length, 5, popups.join('\n'));
   assert.deepStrictEqual(A.errors.filter(e => popups.indexOf(e) < 0), []); assert.deepStrictEqual(B.errors, []);
   const log = rows('บันทึกการแก้').map(r => r[1] + ' ' + r[2] + ' ' + r[3] + ' ' + r[4]);
   assert.ok(log.some(l => /^เครื่อง ข ออกเลข ภย 0006\/2569/.test(l)), log.join('\n'));
