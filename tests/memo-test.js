@@ -236,7 +236,8 @@ h.load({ inside:true }).then(function(p){
     else {
       var k4 = find(parse(w, FUND.k).paras, /^4\. วงเงิน/), rBody = find(parse(w, FUND.r).paras, /^ตามบันทึก/);
       ok(k4 && /\) ด้วยเงินงบประมาณ ปีงบประมาณ 2570$/.test(k4.text) && k4.text.indexOf('เงินบำรุง') < 0, 'ขย. item 4: "ด้วยเงินงบประมาณ ปีงบประมาณ …" like his sample');
-      ok(rBody && / รายการ ด้วยเงินงบประมาณ ปีงบประมาณ 2570 หมวดงบดำเนินการ/.test(rBody.text) && rBody.text.indexOf('เงินบำรุง') < 0, 'รย. body: ด้วยเงินงบประมาณ');
+      /* ตามแบบ รย.1384/2569 ที่พี่โอมส่ง (ตอบข้อ 50 · 29 พ.ย. 69): "ด้วยงบเงินงบประมาณ<ชื่อโรงพยาบาล> ปีงบประมาณ …" */
+      ok(rBody && / รายการ ด้วยงบเงินงบประมาณโรงพยาบาล\S.* ปีงบประมาณ 2570 หมวดงบดำเนินการ/.test(rBody.text) && rBody.text.indexOf('เงินบำรุง') < 0, 'รย. body: ด้วยงบเงินงบประมาณ<hospital> like his รย.1384/2569');
     }
     scope = 'lots';
     eq(LOT.rows.length, 2, 'two lots of one item count as one item');
