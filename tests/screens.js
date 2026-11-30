@@ -42,8 +42,30 @@ const TYPES = { '.html':'text/html; charset=utf-8', '.js':'text/javascript', '.c
     fs.rmSync(out, { recursive:true, force:true });
     fs.mkdirSync(out, { recursive:true });
     await page.screenshot({ path:path.join(out, '00-full-page.jpg'), type:'jpeg', quality:70, fullPage:true });
-    const panels = await page.$$('section.panel');
     let n = 0;
+    /* v3.0-beta.11 on: side menu, one page per menu item (other parts hidden) → click each item, one picture per page */
+    if(await page.$('#side-nav')){
+      const keys = await page.$$eval('#side-nav [data-go]', bs => bs.map(b => b.getAttribute('data-go')));
+      const seen = new Set();
+      for(const key of keys){
+        await page.click('#side-nav [data-go="' + key + '"]');
+        await new Promise(r => setTimeout(r, 700));
+        const view = await page.evaluate(() => location.hash.slice(1));
+        if(!view || seen.has(view)) continue;
+        seen.add(view);
+        await page.evaluate(() => {
+          document.querySelectorAll('section.panel.collapsed .collapse-btn').forEach(b => b.click());
+          document.querySelectorAll('details').forEach(d => { d.open = true; });
+        });
+        await new Promise(r => setTimeout(r, 900));
+        n++;
+        await page.screenshot({ path:path.join(out, String(n).padStart(2, '0') + '-' + view + '.jpg'), type:'jpeg', quality:72, fullPage:true });
+      }
+      console.log('version ' + tag + ' · full page + ' + n + ' menu pages → ' + path.relative(REPO, out));
+      if(errors.length){ console.log('page errors:\n  ' + errors.join('\n  ')); process.exitCode = 1; }
+      return;
+    }
+    const panels = await page.$$('section.panel');
     for(const el of panels){
       const name = await el.evaluate(s => s.id || (s.querySelector('[data-collapse]') || {}).getAttribute && s.querySelector('[data-collapse]').getAttribute('data-collapse') || '');
       const box = await el.boundingBox();
