@@ -890,7 +890,7 @@
 
   /* VERSION: รุ่นที่ขึ้นหน้าจริง แสดงใต้ชื่อโปรแกรมและท้ายหน้า
      แก้ทุกครั้งที่ติด tag ออกรุ่นใหม่บน master (เช่น v2.0.1) ให้ตรงกับ tag */
-  var APP_VERSION = { tag:'v3.0-beta.15', date:'1 ธ.ค. 2569' };
+  var APP_VERSION = { tag:'v3.0-beta.16', date:'1 ธ.ค. 2569' };
 
   /* CREDIT: ห้ามลบหรือแก้ไข */
   var CREDIT = {
@@ -4456,12 +4456,16 @@
   }
   function crPickedN(){ var n = Object.keys(crState.pick).length; return n ? '(' + n + ' ใบ)' : '(ยังไม่ได้ติ๊ก)'; }
   function ryListHtml(){
-    var q = ryState.q.toLowerCase(), cur = ryState.d && ryState.d.no, done = memoSet.ry || {};
+    var q = findNorm(ryState.q).trim(), cur = ryState.d && ryState.d.no, done = memoSet.ry || {};
     var all = ryGroups().filter(function(g){
       if(crState.only && !crCan(done[g.no])) return false;
       if(crState.picked && Object.keys(crState.pick).length && !crState.pick[g.no]) return false;   /* เฉพาะที่ติ๊กไว้ · ไม่ได้ติ๊กสักใบ = แสดงทั้งหมด */
       if(!q) return true;
-      return (g.no + ' ' + g.company + ' ' + g.inv + ' ' + g.rows.map(function(r){ return r.name; }).join(' ')).toLowerCase().indexOf(q) >= 0;
+      /* ค้นด้วยเลข รย. / รยว. ที่ออกแล้ว เลข ขย. / ขว. และเลขรายงานเจ้าหนี้ด้วย มีจุดหรือไม่มีก็ได้ (พี่โอม 1 ธ.ค. 69 · #61 · เดิมค้นได้แค่บริษัท / เลขที่เอกสาร / เลขที่รับ / ชื่อยา) */
+      var s = done[g.no], k = s ? ryKind(s) : null;
+      return findNorm(g.no + ' ' + g.company + ' ' + g.inv + ' ' + g.rows.map(function(r){ return r.name; }).join(' ') +
+        (s && String(s.rNo || '').trim() ? ' ' + k.r + '.' + String(s.rNo).trim() : '') + (s && s.kNo ? ' ' + k.k + '.' + String(s.kNo).trim() : '') +
+        (s && s.cr ? ' ภ-' + s.cr.no + ' ' + crLabel(s.cr) : '')).indexOf(q) >= 0;
     });
     /* พี่โอม 18 พ.ย. 69: สถานะ รย. ย้ายมาหน้าแถวพร้อมช่องติ๊กทำรายงานเจ้าหนี้ · เลขรายงานอยู่ท้ายแถว (#55) */
     var rows = all.slice(0, RY_LIST_MAX).map(function(g){
@@ -4491,7 +4495,7 @@
     }
     function F(label, key, attrs){ return '<label class="q-field">' + label + ' <input class="q-in" data-rf="' + key + '" value="' + esc(d[key] == null ? '' : d[key]) + '"' + (attrs || '') + '></label>'; }
     var html = top + '<div class="memo-step">1. เลือกการรับจาก PO_inven</div>' +
-      '<div class="table-tools"><input class="search" id="ry-q" type="search" placeholder="ค้นหาบริษัท / เลขที่เอกสาร / เลขที่รับ / ชื่อยา" value="' + esc(ryState.q) + '" aria-label="ค้นหาการรับ" style="min-width:320px">' +
+      '<div class="table-tools"><input class="search" id="ry-q" type="search" placeholder="ค้นหาเลข รย. / ขย. / บริษัท / เลขที่เอกสาร / เลขที่รับ / ชื่อยา" value="' + esc(ryState.q) + '" aria-label="ค้นหาการรับ" style="min-width:320px">' +
         '<label class="check"><input type="checkbox" id="cr-only"' + (crState.only ? ' checked' : '') + '> เฉพาะที่ออก รย. แล้ว ยังไม่ได้ทำรายงานเจ้าหนี้</label>' +
         /* พี่โอม 1 ธ.ค. 69 (ข้อ 2.58): ดูเฉพาะแถวที่ติ๊กทำรายงานเจ้าหนี้ แบบช่อง "เฉพาะรายการที่ขึ้น สั่งซื้อ" ในหน้าใบเสนอราคา · ไม่ได้ติ๊กสักใบ = แสดงทั้งหมด */
         '<label class="check"><input type="checkbox" id="cr-picked"' + (crState.picked ? ' checked' : '') + '> เฉพาะที่ติ๊กทำรายงานเจ้าหนี้ <span id="cr-picked-n">' + crPickedN() + '</span></label></div>' +
@@ -4825,6 +4829,7 @@
       var t = 8 + rows.length, sum = Math.round(rows.reduce(function(a, x){ return a + (x.total || 0); }, 0) * 100) / 100;
       put('C' + t, rows.length, { b:1, h:'center', box:1 }); put('D' + t, 'ใบ', { b:1, h:'center', box:1 }); put('E' + t, 'รวมทั้งสิ้น', { b:1, h:'center', box:1 });
       put('G' + t, { formula:'SUM(G8:G' + (t - 1) + ')', result:sum }, { b:1, fmt:'#,##0.00', box:1 });
+      ['A', 'B', 'F', 'H', 'I'].forEach(function(c){ ws.getCell(c + t).border = BOX; });   /* เส้นครบทุกช่องของแถวรวม ไม่แหว่ง (พี่โอม 1 ธ.ค. 69 · #62) */
       ws.getRow(t).height = 20.1;
       var s = t + 2, dots = '......................................................................';
       put('B' + s, 'ผู้ส่ง', { b:1 }); put('C' + s, dots, { b:1, h:'center' }); put('G' + s, 'ผู้รับ', { b:1 }); put('H' + s, dots, { h:'center' });

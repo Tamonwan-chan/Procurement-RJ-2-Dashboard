@@ -36,6 +36,11 @@ let fails = 0; const ok = (c, m) => { console.log((c ? '  ✓ ' : '  ✗ ') + m)
   ok(/แยกใบตามหมวดพัสดุ/.test(d.getElementById('cr-panel').textContent), 'mixing รย. and รยว. is refused');
   ok(/ติ๊กทั้ง รย\. 2 ใบ และ รยว\. 1 ใบ .* เอาติ๊กออก: รยว\.0005\/2569 \(บริษัท P003\)/.test(d.getElementById('cr-panel').textContent), 'refusal names the delivery to untick (the smaller kind)');
   const un = box.querySelector('[data-cr="P003"]'); un.checked = false; un.dispatchEvent(new w.Event('change', { bubbles:true }));
+  /* search by รย. / ขย. number, with or without the dot (#61, 1 Dec 2026) */
+  const rq = d.getElementById('ry-q'), srch = q => { rq.value = q; rq.dispatchEvent(new w.Event('input', { bubbles:true })); return [...d.getElementById('ry-list').querySelectorAll('[data-cr]')].map(b => b.getAttribute('data-cr')).sort().join(); };
+  ok(srch('รย.0012') === 'P001' && srch('รย0012/2569') === 'P001' && srch('0011/2569') === 'P002', 'search by รย. number finds the delivery (#61)');
+  ok(srch('ขย.0031') === 'P002' && srch('รยว.0005') === 'P003', 'search by ขย. number and รยว. number');
+  srch('');
   /* "เฉพาะที่ติ๊กทำรายงานเจ้าหนี้" (พี่โอม 1 Dec 2026): only ticked rows; nothing ticked = everything */
   const rowsShown = () => [...d.getElementById('ry-list').querySelectorAll('[data-cr]')].map(b => b.getAttribute('data-cr')).sort().join();
   const all4 = rowsShown();
@@ -70,6 +75,7 @@ let fails = 0; const ok = (c, m) => { console.log((c ? '  ✓ ' : '  ✗ ') + m)
   ok(v('H6') === 'วัสดุยาและเวชภัณฑ์' && v('D8') === 'วัสดุยาและเวชภัณฑ์', 'หมวดพัสดุ');
   ok(v('B8') === 'ขย.0031/2570' && v('I8') === 'รย.0011/2569' && v('B9') === 'ขย.0030/2570', 'memo and inspection numbers');
   ok(v('G9') === 1250.5 && v('G8') === 999, 'amounts from รย. rows');
+  ok(['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H', 'I'].every(c => { const b = ws.getCell(c + '10').border || {}; return b.top && b.left && b.bottom && b.right; }), 'total row: borders on every column (#62)');
   ok(v('H9') === 120, 'fine typed before export');
   ok(v('F9') === 'DRUG ALPHA 10 MG, DRUG BETA', 'item names');
   ok(v('C10') === 2 && v('D10') === 'ใบ' && v('E10') === 'รวมทั้งสิ้น' && v('G10') === '=SUM(G8:G9)', 'total row');
