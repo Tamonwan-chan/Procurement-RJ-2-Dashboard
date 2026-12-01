@@ -32,10 +32,22 @@ let fails = 0; const ok = (c, m) => { console.log((c ? '  ✓ ' : '  ✗ ') + m)
   ok(boxes.filter(b => !b.disabled).length === 3, 'only deliveries with รย. issued are tickable');
   ok(box.querySelector('thead th').textContent === 'เจ้าหนี้' && box.querySelectorAll('thead th')[1].textContent === 'สถานะ', 'tick + status columns at the front');
   const tick = no => { const b = box.querySelector('[data-cr="' + no + '"]'); b.checked = true; b.dispatchEvent(new w.Event('change', { bubbles:true })); };
-  tick('P001'); tick('P003');
+  tick('P001'); tick('P003'); tick('P002');
   ok(/แยกใบตามหมวดพัสดุ/.test(d.getElementById('cr-panel').textContent), 'mixing รย. and รยว. is refused');
+  ok(/ติ๊กทั้ง รย\. 2 ใบ และ รยว\. 1 ใบ .* เอาติ๊กออก: รยว\.0005\/2569 \(บริษัท P003\)/.test(d.getElementById('cr-panel').textContent), 'refusal names the delivery to untick (the smaller kind)');
   const un = box.querySelector('[data-cr="P003"]'); un.checked = false; un.dispatchEvent(new w.Event('change', { bubbles:true }));
-  tick('P002');
+  /* "เฉพาะที่ติ๊กทำรายงานเจ้าหนี้" (พี่โอม 1 Dec 2026): only ticked rows; nothing ticked = everything */
+  const rowsShown = () => [...d.getElementById('ry-list').querySelectorAll('[data-cr]')].map(b => b.getAttribute('data-cr')).sort().join();
+  const all4 = rowsShown();
+  const pk = d.getElementById('cr-picked'); pk.checked = true; pk.dispatchEvent(new w.Event('change', { bubbles:true }));
+  ok(rowsShown() === 'P001,P002' && /\(2 ใบ\)/.test(d.getElementById('cr-picked-n').textContent), 'ticked-only filter shows the 2 ticked deliveries (' + rowsShown() + ')');
+  const unt = no => { const b = d.querySelector('#ry-list [data-cr="' + no + '"]'); b.checked = false; b.dispatchEvent(new w.Event('change', { bubbles:true })); };
+  unt('P001');
+  ok(rowsShown() === 'P002', 'unticking a row drops it from the ticked-only list');
+  unt('P002');
+  ok(rowsShown() === all4 && all4.split(',').length === 4 && /ยังไม่ได้ติ๊ก/.test(d.getElementById('cr-picked-n').textContent), 'nothing ticked: every delivery shows again');
+  pk.checked = false; pk.dispatchEvent(new w.Event('change', { bubbles:true }));
+  tick('P001'); tick('P002');
   const panel = d.getElementById('cr-panel');
   ok(/เลขชุด ภ- ควรเป็นรูปแบบ/.test(panel.textContent), 'first report asks for the ภ- number');
   const cs = I.get('crState');

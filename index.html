@@ -890,7 +890,7 @@
 
   /* VERSION: รุ่นที่ขึ้นหน้าจริง แสดงใต้ชื่อโปรแกรมและท้ายหน้า
      แก้ทุกครั้งที่ติด tag ออกรุ่นใหม่บน master (เช่น v2.0.1) ให้ตรงกับ tag */
-  var APP_VERSION = { tag:'v3.0-beta.14', date:'1 ธ.ค. 2569' };
+  var APP_VERSION = { tag:'v3.0-beta.15', date:'1 ธ.ค. 2569' };
 
   /* CREDIT: ห้ามลบหรือแก้ไข */
   var CREDIT = {
@@ -4454,10 +4454,12 @@
     return 'ในเอกสาร: จำนวน ' + n + ' รายการ · ฿' + fmt2(t) + ' (' + esc(bahtText(t)) + ')' +
       (w.length ? '<br><b class="pt-up">' + w.map(esc).join(' · ') + '</b>' : '') + (ryState.msg ? shMsgHtml(ryState.msg) : '');
   }
+  function crPickedN(){ var n = Object.keys(crState.pick).length; return n ? '(' + n + ' ใบ)' : '(ยังไม่ได้ติ๊ก)'; }
   function ryListHtml(){
     var q = ryState.q.toLowerCase(), cur = ryState.d && ryState.d.no, done = memoSet.ry || {};
     var all = ryGroups().filter(function(g){
       if(crState.only && !crCan(done[g.no])) return false;
+      if(crState.picked && Object.keys(crState.pick).length && !crState.pick[g.no]) return false;   /* เฉพาะที่ติ๊กไว้ · ไม่ได้ติ๊กสักใบ = แสดงทั้งหมด */
       if(!q) return true;
       return (g.no + ' ' + g.company + ' ' + g.inv + ' ' + g.rows.map(function(r){ return r.name; }).join(' ')).toLowerCase().indexOf(q) >= 0;
     });
@@ -4490,7 +4492,9 @@
     function F(label, key, attrs){ return '<label class="q-field">' + label + ' <input class="q-in" data-rf="' + key + '" value="' + esc(d[key] == null ? '' : d[key]) + '"' + (attrs || '') + '></label>'; }
     var html = top + '<div class="memo-step">1. เลือกการรับจาก PO_inven</div>' +
       '<div class="table-tools"><input class="search" id="ry-q" type="search" placeholder="ค้นหาบริษัท / เลขที่เอกสาร / เลขที่รับ / ชื่อยา" value="' + esc(ryState.q) + '" aria-label="ค้นหาการรับ" style="min-width:320px">' +
-        '<label class="check"><input type="checkbox" id="cr-only"' + (crState.only ? ' checked' : '') + '> เฉพาะที่ออก รย. แล้ว ยังไม่ได้ทำรายงานเจ้าหนี้</label></div>' +
+        '<label class="check"><input type="checkbox" id="cr-only"' + (crState.only ? ' checked' : '') + '> เฉพาะที่ออก รย. แล้ว ยังไม่ได้ทำรายงานเจ้าหนี้</label>' +
+        /* พี่โอม 1 ธ.ค. 69 (ข้อ 2.58): ดูเฉพาะแถวที่ติ๊กทำรายงานเจ้าหนี้ แบบช่อง "เฉพาะรายการที่ขึ้น สั่งซื้อ" ในหน้าใบเสนอราคา · ไม่ได้ติ๊กสักใบ = แสดงทั้งหมด */
+        '<label class="check"><input type="checkbox" id="cr-picked"' + (crState.picked ? ' checked' : '') + '> เฉพาะที่ติ๊กทำรายงานเจ้าหนี้ <span id="cr-picked-n">' + crPickedN() + '</span></label></div>' +
       '<div class="table-scroll" id="ry-list" style="max-height:280px">' + ryListHtml() + '</div>' +
       '<div id="cr-panel">' + crPanelHtml() + '</div>';
     if(d && g){
@@ -4657,7 +4661,7 @@
   /* รายงานละไม่เกิน 15 ใบ ตามแบบ Excel ของพี่โอม (ตัวอย่าง 4ภ.70 มี 15 แถว · "Max สุด 15 เลขบันทึก" 24 พ.ย. 69 · ข้อ 2.44) */
   var CR_MAX = 15;
   var CR_SERIES = 'ภ', CR_FUND = { keep:'เงินบำรุง', budget:'เงินงบประมาณ' }, CR_FONT = 'TH SarabunPSK';
-  var crState = { pick:{}, only:false, date:'', no:'', doc:'', fund:'keep', fundSet:false, cat:'', sender:null, fine:{}, items:{}, msg:'' };
+  var crState = { pick:{}, only:false, picked:false, date:'', no:'', doc:'', fund:'keep', fundSet:false, cat:'', sender:null, fine:{}, items:{}, msg:'' };
   function crCan(s){ return !!(s && s.done && !s.cr); }
   function crNum(no){ return Number(String(no || '').split('/')[0]) || String(no || ''); }
   function crLabel(c){ return c.doc + 'ภ.' + crNum(c.no); }
@@ -4718,7 +4722,13 @@
   function crWarn(rows, h){
     var block = [], soft = [];
     if(!rows.length) block.push('ยังไม่ได้ติ๊กการรับ');
-    if(rows.some(function(x){ return x.k !== rows[0].k; })) block.push('ติ๊กทั้ง รย. และ รยว. — ทำรายงานแยกใบตามหมวดพัสดุ');
+    if(rows.some(function(x){ return x.k !== rows[0].k; })){
+      /* บอกใบที่ต้องเอาติ๊กออก (ผู้พัฒนาเห็นเอง 1 ธ.ค. 69 หลังผู้ใช้ติ๊ก 15 ใบแล้วหาใบที่ปนไม่เจอ · ข้อ 2.58): ชนิดที่มีน้อยกว่า */
+      var byK = {}; rows.forEach(function(x){ (byK[x.k.r] = byK[x.k.r] || []).push(x); });
+      var ks = Object.keys(byK).sort(function(a, b){ return byK[b].length - byK[a].length; }), few = byK[ks[1]];
+      block.push('ติ๊กทั้ง ' + ks.map(function(r){ return r + '. ' + byK[r].length + ' ใบ'; }).join(' และ ') + ' — ทำรายงานแยกใบตามหมวดพัสดุ · เอาติ๊กออก: ' +
+        few.slice(0, 5).map(function(x){ return x.ry + ' (' + x.company + ')'; }).join(', ') + (few.length > 5 ? ' และอีก ' + (few.length - 5) + ' ใบ' : ''));
+    }
     if(rows.length > CR_MAX) block.push('รายงานละไม่เกิน ' + CR_MAX + ' ใบ (ติ๊กไว้ ' + rows.length + ') — เอาติ๊กออก ' + (rows.length - CR_MAX) + ' ใบ แล้วทำรายงานใหม่สำหรับที่เหลือ');
     rows.forEach(function(x){ if(x.total == null) block.push('การรับ ' + x.no + ' ไม่มีใน PO_inven ที่นำเข้า (ไม่รู้ยอดเงิน) — ลาก PO_inven ที่มีการรับนี้ หรือออก ' + x.ry + ' ซ้ำ 1 ครั้ง'); });
     if(!/^\d+\/\d{4}$/.test(h.no)) block.push('เลขชุด ภ- ควรเป็นรูปแบบ 0071/2569' + (crNextNo(h.date) ? '' : ' (ครั้งแรก พิมพ์เลขถัดจากเล่มจริง แล้วโปรแกรมรันต่อให้)'));
@@ -4903,7 +4913,13 @@
     box.addEventListener('change', function(e){
       var t = e.target;
       if(t.id === 'cr-only'){ crState.only = t.checked; document.getElementById('ry-list').innerHTML = ryListHtml(); return; }
-      if(t.hasAttribute('data-cr')){ if(t.checked) crState.pick[t.getAttribute('data-cr')] = 1; else delete crState.pick[t.getAttribute('data-cr')]; crState.msg = ''; crPanel(); return; }
+      if(t.id === 'cr-picked'){ crState.picked = t.checked; document.getElementById('ry-list').innerHTML = ryListHtml(); return; }
+      if(t.hasAttribute('data-cr')){
+        if(t.checked) crState.pick[t.getAttribute('data-cr')] = 1; else delete crState.pick[t.getAttribute('data-cr')]; crState.msg = '';
+        var pn = document.getElementById('cr-picked-n'); if(pn) pn.textContent = crPickedN();
+        if(crState.picked && !t.checked){ var ls = document.getElementById('ry-list'), top = ls.scrollTop; ls.innerHTML = ryListHtml(); ls.scrollTop = top; }   /* เอาติ๊กออก = แถวหายจากรายการที่ติ๊ก · ออกหมด = แสดงทั้งหมด */
+        crPanel(); return;
+      }
       if(t.hasAttribute('data-cfine')){ crPanel(); return; }
       var f = t.getAttribute('data-cf'); if(!f) return;
       crState[f] = t.value; crState.msg = '';
