@@ -392,6 +392,7 @@ h.load({ inside:true }).then(function(p){
     var cb = mb.querySelector('[data-f="inst"]'); cb.checked = true; fire(cb, 'change');
     var md = I.get('memoState').d, all1 = md.lines[0].qty;
     ok(md.inst && md.calls.length === 1, 'ticking adds the first batch');
+    ok(!!mb.querySelector('[data-act="exp-sy"]') && !!mb.querySelector('[data-f="syNo"]'), 'delivery-detail sheet (สย.) number field and export button in step 4');
     ok(mb.querySelector('[data-f="instEnd"]').value === '2027-09-30' || /-09-30$/.test(mb.querySelector('[data-f="instEnd"]').value), 'deadline field shows 30 Sep');
     var q0 = mb.querySelector('[data-cq="0"][data-li="0"]'); q0.value = '30'; fire(q0, 'input');
     eq(I.get('qFind')('W097-70').memo.calls[0].qty.X5, 30, 'batch quantity kept with the quote');

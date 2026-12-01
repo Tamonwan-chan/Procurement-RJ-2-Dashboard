@@ -120,5 +120,29 @@ let fails = 0; const ok = (c, m) => { console.log((c ? '  ✓ ' : '  ✗ ') + m)
   /* cancel */
   w.confirm = () => true; d.querySelector('[data-cact="cancel"]').click();
   ok(!I.get('memoSet').ry.P001.cr && !I.get('memoSet').ry.P002.cr && !I.get('memoSet').ry.P004.cr, 'cancel frees every delivery in the report');
+  /* ใบแสดงรายละเอียดการส่งมอบ (ใบขวาง สย., question 76, 1 Dec 2026): installment order, every batch on one landscape sheet */
+  {
+    const syDoc = { no:'W200-70', series:'W', company:'บริษัท ทดสอบซอยบิล จำกัด', date:'2026-11-01', lines:[] };
+    const syD = { kNo:'0030/2570', kDate:'2026-11-01', yDate:'2026-11-02', inst:true, instEnd:'', syNo:'001-70', amt:null, layout:'other',
+      lines:[{ id:'F1', name:'DRUG ONE 2 ML INJECTION', unit:'กล่อง', pack:'1 กล่อง (10 AMP)', qty:100, price:160, gpu:'111111' },
+             { id:'F2', name:'DRUG ONE 10 ML INJECTION', unit:'กล่อง', pack:'1 กล่อง (5 AMP)', qty:60, price:300, gpu:'222222' }],
+      calls:[{ qty:{ F1:50, F2:30 }, date:'2026-11-02' }, { qty:{ F1:50 }, date:'2027-04-23' }] };
+    const blob = await I.get('buildSy')(syDoc, syD);
+    const sb = Buffer.from(await new Promise((res, rej) => { const fr = new w.FileReader(); fr.onload = () => res(fr.result); fr.onerror = rej; fr.readAsArrayBuffer(blob); }));
+    fs.writeFileSync(OUT + '/sy-test.xlsx', sb);
+    const swb = new ExcelJS.Workbook(); await swb.xlsx.load(sb); const sw = swb.worksheets[0];
+    const sv = a => { const x = sw.getCell(a).value; return x && x.formula ? '=' + x.formula : x; };
+    ok(sw.pageSetup.orientation === 'landscape' && sw.pageSetup.fitToWidth === 1, 'สย.: landscape, one page wide');
+    ok(sv('N1') === 'สย.' && sv('O1') === '001-70', 'สย.: number top right (' + sv('N1') + ' ' + sv('O1') + ')');
+    ok(/ส่งมอบเป็นงวด ๆ ตามความต้องการของโรงพยาบาล และเบิกจ่ายตามจริง/.test(sv('A2')) && sv('A3') === 'ชื่อบริษัท   บริษัท ทดสอบซอยบิล จำกัด', 'สย.: title and company');
+    ok(sv('C4') === 'ย.0030/2570' && sv('F4') === '02/11/2569', 'สย.: main ย. number and date (' + sv('C4') + ' ' + sv('F4') + ')');
+    ok(sv('C5') === 34000 && sv('E5') === '="("&BAHTTEXT(C5)&")"', 'สย.: budget 34,000 with BAHTTEXT');
+    ok(sv('C6') === 'วันที่  30 กันยายน 2570', 'สย.: deadline = end of the fiscal year (' + sv('C6') + ')');
+    ok(sv('A12') === 1 && sv('C12') === '111111' && sv('D12') === '100 กล่อง\n(10 AMP/กล่อง)' && sv('E12') === 160 && sv('F12') === 16000, 'สย.: item row with GPU, pack, price, amount');
+    ok(sv('G9') === 'งวดที่ 1' && sv('G10') === 'วันที่ 02/11/2569' && sv('J9') === 'งวดที่ 2' && sv('J10') === 'วันที่ 23/04/2570' && sv('M9') === 'งวดที่ 3', 'สย.: batch headers with dates, one empty block after');
+    ok(sv('G12') === 'ย.0030.1/2570' && sv('H12') === '50 กล่อง\n(10 AMP/กล่อง)' && sv('I12') === 8000 && sv('J12') === 'ย.0030.2/2570' && sv('L12') === 8000, 'สย.: batch order numbers, quantity, amount');
+    ok(sv('G13') === 'ย.0030.1/2570' && sv('I13') === 9000 && !sv('J13') && !sv('M12'), 'สย.: item not ordered in a batch stays blank');
+    ok(sv('A15') === 'ตรวจรับครั้งที่ 1' && sv('D15') === 'รย.0012/2569' && sv('F15') === '10/11/2569' && sv('A16') === 'ตรวจรับครั้งที่ 2' && /^…/.test(sv('D16')), 'สย.: inspection rows from รย. citing this ขย. + blank row');
+  }
   console.log(fails ? fails + ' failed' : 'all passed'); process.exit(fails ? 1 : 0);
 })().catch(e => { console.error(e); process.exit(1); });

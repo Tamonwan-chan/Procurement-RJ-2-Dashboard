@@ -3884,6 +3884,7 @@
       bill:s.bill || '', billDate:s.billDate || '', days:s.days || 5, layout:s.layout || memoLayoutOf(doc.company), amt:s.amt || null, fund:s.fund || 'keep',
       yForm:s.yForm || memoYFormOf(doc.company), yOrg:s.yOrg != null ? s.yOrg : memoYOrgOf(doc.company), yDays:s.yDays || 30,   /* ย. หน่วยงานรัฐ (#59) */
       inst:!!s.inst, instEnd:s.instEnd || '', calls:s.calls ? JSON.parse(JSON.stringify(s.calls)) : [],                        /* ส่งมอบเป็นงวด (#60) */
+      syNo:s.syNo || '', syIssued:s.syIssued || null,                                                                                                     /* ใบแสดงรายละเอียดการส่งมอบ สย. (ข้อ 76) */
       committee:memoSeats(s.committee || pick.committee), officer:s.officer || pick.officer || '', head:s.head || pick.head || '',
       supHead:s.supHead || (s.pNo && s.head) || pick.supHead || '',     /* บันทึกเดิม: หัวหน้ากลุ่มงานคนเดิมลงนาม ขย. ไปแล้ว */
       exec:s.exec || pick.exec || '', director:s.director || pick.director || '',
@@ -4048,7 +4049,10 @@
         (c.issued ? '<br><small>ส่งออกแล้ว ' + esc(String(c.issued.at || '').slice(0, 10)) + '</small>' : ''); }) +
       '</tbody></table></div>' +
       '<div class="table-tools" style="margin:8px 0 0"><button type="button" class="btn-ghost" data-act="call-add">เพิ่มงวด</button>' +
-        (calls.length ? '<button type="button" class="btn-ghost" data-act="call-del">ลบงวดสุดท้าย</button>' : '') + '</div>';
+        (calls.length ? '<button type="button" class="btn-ghost" data-act="call-del">ลบงวดสุดท้าย</button>' : '') + '</div>' +
+      '<div class="table-tools" style="margin:8px 0 0"><label class="q-field">ใบแสดงรายละเอียดการส่งมอบ (ใบขวาง) เลขที่ สย. <input class="q-in" data-f="syNo" value="' + esc(d.syNo || '') + '" style="width:90px" placeholder="001-70"></label>' +
+        '<button type="button" class="btn-solid" data-act="exp-sy">ส่งออกใบแสดงรายละเอียดการส่งมอบ (Excel)</button>' +
+        '<span class="table-note" style="margin:0">ทุกงวดในใบเดียว + ช่องว่างงวดถัดไป · ตรวจรับดึงจาก ' + k.r + '. ที่อ้าง ' + k.k + '. นี้ · เลขที่โครงการเว้นไว้เติมเอง</span></div>';
   }
   function instRefresh(box, li, ci){
     var d = memoState.d, l = d.lines[li], c = box.querySelector('[data-left="' + li + '"]'), tot = box.querySelector('[data-ctot="' + ci + '"]');
@@ -4070,6 +4074,92 @@
     saveBlob(blob, name);
     c.issued = { at:new Date().toISOString(), by:SH.by || '' };
     memoKeep(); renderMemo(); say('ส่งออกแล้ว: ' + name);
+  }
+  /* ---- ใบแสดงรายละเอียดการส่งมอบ (ใบขวาง checklist ของการสั่งเป็นงวด · พี่โอม 1 ธ.ค. 69 · ข้อ 76 · ตัวอย่าง สย.001-69) ----
+     Excel แนวนอน: หัวใบ (เลข สย. · ชื่อบริษัท · เลข ย. ใบหลักและวันที่ · วงเงินรวม VAT + ตัวอักษร · ครบกำหนดส่งมอบ)
+     ตาราง: ลำดับ · รายการ · GPU · จำนวนทั้งปี (+ ขนาดบรรจุ) · ราคาต่อหน่วยรวม VAT · รวมเป็นเงิน · แต่ละงวด 3 ช่อง (เลขที่ใบสั่งซื้อย่อย · จำนวน · รวมเป็นเงิน)
+     งวดว่างต่อท้ายไว้เขียนมือ (อย่างน้อย 3 งวดตามตัวอย่าง) · ท้ายใบ ตรวจรับครั้งที่ n: เลข รย. ที่อ้าง ขย. นี้ วันที่ เลขที่โครงการ (e-GP ยังไม่มีในโปรแกรม เว้นไว้)
+     เลข สย. พิมพ์เอง ไม่จองเลขในข้อมูลกลาง (ข้อ 77 รอคำตอบ) */
+  function syQtyText(l, n){
+    var m = /\(([^)]+)\)/.exec(String(l.pack || '')), unit = l.unit || 'กล่อง';
+    return fmt1(n) + ' ' + unit + (m ? '\n(' + m[1] + '/' + unit + ')' : '');
+  }
+  function syDateBE(iso){ var q = String(iso || '').split('-'); return q.length === 3 ? q[2] + '/' + q[1] + '/' + (Number(q[0]) + 543) : ''; }
+  function syInspections(d, k){
+    var kn = findNoKey(d.kNo), out = [];
+    if(kn) Object.keys(memoSet && memoSet.ry || {}).forEach(function(no){
+      var r = memoSet.ry[no]; if(ryKind(r).k === k.k && findNoKey(r.kNo) === kn && String(r.rNo || '').trim()) out.push({ no:k.r + '.' + String(r.rNo).trim(), date:r.rDate || r.inspect || '' });
+    });
+    return out.sort(function(a, b){ return a.date < b.date ? -1 : a.date > b.date ? 1 : 0; });
+  }
+  function buildSy(doc, d){
+    var k = memoKindOf(doc), calls = d.calls || [], nb = Math.max(3, calls.length + 1), insp = syInspections(d, k), tot = memoTotals(d).total;
+    return loadExcelJS().then(function(ExcelJS){
+      var wb = new ExcelJS.Workbook();
+      wb.creator = CREDIT.author; wb.company = CREDIT.org; wb.description = CREDIT.notice; wb.title = 'ใบแสดงรายละเอียดการส่งมอบ ' + k.y + '.' + d.kNo;
+      var ws = wb.addWorksheet('สย.', { pageSetup:{ paperSize:9, orientation:'landscape', horizontalCentered:true, fitToPage:true, fitToWidth:1, fitToHeight:0,
+        margins:{ left:0.3, right:0.3, top:0.4, bottom:0.4, header:0.3, footer:0.3 } } });
+      var widths = [6, 34, 11, 15, 12, 14];
+      for(var b = 0; b < nb; b++) widths.push(17, 15, 13);
+      ws.columns = widths.map(function(w){ return { width:w }; });
+      var last = widths.length, THIN = { style:'thin' }, BOX = { top:THIN, left:THIN, bottom:THIN, right:THIN };
+      function col(n){ var s2 = ''; while(n > 0){ var m = (n - 1) % 26; s2 = String.fromCharCode(65 + m) + s2; n = Math.floor((n - 1) / 26); } return s2; }
+      function put(r, c, v, o){
+        var cell = ws.getCell(col(c) + r); o = o || {}; cell.value = v;
+        cell.font = { name:CR_FONT, size:o.sz || 14, bold:!!o.b };
+        cell.alignment = { horizontal:o.h, vertical:o.v || 'middle', wrapText:!!o.wrap };
+        if(o.fmt) cell.numFmt = o.fmt;
+        return cell;
+      }
+      function merge(r1, c1, r2, c2){ if(r1 !== r2 || c1 !== c2) ws.mergeCells(col(c1) + r1 + ':' + col(c2) + r2); }
+      function box(r1, c1, r2, c2){ for(var r = r1; r <= r2; r++) for(var c = c1; c <= c2; c++) ws.getCell(col(c) + r).border = BOX; }
+      put(1, last - 1, 'สย.', { b:1, h:'right' }); put(1, last, d.syNo || '', { b:1 });
+      put(2, 1, 'ใบแสดงรายละเอียดการส่งมอบยาและเวชภัณฑ์มิใช่ยา ส่งมอบเป็นงวด ๆ ตามความต้องการของโรงพยาบาล และเบิกจ่ายตามจริง', { b:1, sz:16, h:'center' }); merge(2, 1, 2, last);
+      put(3, 1, 'ชื่อบริษัท   ' + (doc.company || ''), { b:1, sz:16, h:'center' }); merge(3, 1, 3, last);
+      put(4, 1, 'เลขที่ใบสั่งซื้อ', { b:1 }); merge(4, 1, 4, 2); put(4, 3, k.y + '.' + (d.kNo || '')); merge(4, 3, 4, 4); put(4, 5, 'ลงวันที่', { b:1, h:'right' }); put(4, 6, syDateBE(d.yDate));
+      put(5, 1, 'วงเงินงบประมาณ', { b:1 }); merge(5, 1, 5, 2); put(5, 3, tot, { fmt:'#,##0.00', h:'right' }); put(5, 4, 'บาท');
+      put(5, 5, { formula:'"("&BAHTTEXT(C5)&")"', result:'(' + bahtText(tot) + ')' }); merge(5, 5, 5, 9);
+      put(6, 1, 'ครบกำหนดส่งมอบ', { b:1 }); merge(6, 1, 6, 2); put(6, 3, 'วันที่  ' + memoDateTh(instEndOf(d))); merge(6, 3, 6, 6);
+      var H = { b:1, h:'center', wrap:1 };
+      [['ลำดับ', 1], [k.col || 'รายการ', 2], ['GPU', 3], ['จำนวน', 4], ['ราคาต่อหน่วย\nรวม VAT', 5], ['รวมเป็นเงินทั้งสิ้น', 6]].forEach(function(h){ put(8, h[1], h[0], H); merge(8, h[1], 11, h[1]); });
+      for(var bi = 0; bi < nb; bi++){
+        var c0 = 7 + bi * 3, cl = calls[bi];
+        put(8, c0, 'รายการสั่งซื้อ', H); merge(8, c0, 8, c0 + 2);
+        put(9, c0, 'งวดที่ ' + (bi + 1), H); merge(9, c0, 9, c0 + 2);
+        put(10, c0, 'วันที่ ' + (cl && cl.date ? syDateBE(cl.date) : '…………………………'), { h:'center' }); merge(10, c0, 10, c0 + 2);
+        put(11, c0, 'เลขที่ใบสั่งซื้อย่อย', H); put(11, c0 + 1, 'จำนวน', H); put(11, c0 + 2, 'รวมเป็นเงิน', H);
+      }
+      var r = 12, MONEY = '#,##0.00';
+      d.lines.forEach(function(l, i){
+        var key = instKey(l), q = +l.qty || 0, pr = +l.price || 0;
+        put(r, 1, i + 1, { h:'center', v:'top' }); put(r, 2, l.name, { wrap:1, v:'top' }); put(r, 3, l.gpu || '', { h:'center', v:'top' });
+        put(r, 4, syQtyText(l, q), { h:'center', wrap:1, v:'top' }); put(r, 5, pr, { fmt:MONEY, v:'top' }); put(r, 6, Math.round(q * pr * 100) / 100, { fmt:MONEY, v:'top' });
+        calls.forEach(function(c, ci){
+          var n = +((c.qty || {})[key]) || 0, c0 = 7 + ci * 3; if(!n) return;
+          put(r, c0, k.y + '.' + instNo(d, ci), { h:'center', v:'top' }); put(r, c0 + 1, syQtyText(l, n), { h:'center', wrap:1, v:'top' }); put(r, c0 + 2, Math.round(n * pr * 100) / 100, { fmt:MONEY, v:'top' });
+        });
+        r++;
+      });
+      box(8, 1, r - 1, last);
+      r++;
+      var nr = Math.max(insp.length, Math.min(nb, Math.max(calls.length, 1)));
+      for(var ii = 0; ii < nr; ii++, r++){
+        var x = insp[ii] || {};
+        put(r, 1, 'ตรวจรับครั้งที่ ' + (ii + 1), { b:1 }); merge(r, 1, r, 2);
+        put(r, 3, 'เลขตรวจรับ', { b:1, h:'right' }); put(r, 4, x.no || '…………………'); put(r, 5, 'วันที่', { b:1, h:'right' }); put(r, 6, x.date ? syDateBE(x.date) : '…………………');
+        put(r, 7, 'เลขที่โครงการ', { b:1, h:'right' }); put(r, 8, '…………………'); merge(r, 8, r, 9);
+      }
+      return wb.xlsx.writeBuffer();
+    }).then(function(buf){ return new Blob([buf], { type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }); });
+  }
+  function memoExportSy(){
+    var doc = memoDoc(), d = memoState.d; if(!doc || !d || !d.inst) return;
+    var k = memoKindOf(doc), say = function(m){ memoState.msg = m; var el = document.getElementById('memo-sum'); if(el) el.innerHTML = memoSumHtml(); };
+    if(!String(d.syNo || '').trim() && !window.confirm('ยังไม่ได้ใส่เลขที่ สย. ส่งออกโดยเว้นเลขไว้เติมเองไหม?')) return;
+    var name = 'ใบแสดงรายละเอียดการส่งมอบ ' + (String(d.syNo || '').trim() ? 'สย.' + String(d.syNo).trim().replace(/[\\\/:*?"<>|]/g, '-') + ' ' : '') + k.y + String(d.kNo || '').replace('/', '-') + ' ' + memoSafeName(doc, d) + '.xlsx';
+    say('กำลังสร้างไฟล์…');
+    buildSy(doc, d).then(function(blob){ saveBlob(blob, name); d.syIssued = { at:new Date().toISOString(), by:SH.by || '' }; memoKeep(); say('ส่งออกแล้ว: ' + name); },
+      function(err){ say('สร้างไฟล์ไม่สำเร็จ: ' + (err && err.message ? err.message : err)); });
   }
   function renderMemo(){
     var box = document.getElementById('memo-box'), doc = memoDoc(), d = memoState.d;
@@ -4273,6 +4363,7 @@
       else if(act === 'amt-reset'){ memoState.d.amt = null; memoKeep(); memoAmtRefresh(true); document.getElementById('memo-sum').innerHTML = memoSumHtml(); }
       else if(act === 'reset-lines'){ var doc = memoDoc(); if(doc){ memoState.d.lines = memoLinesFrom(doc); memoKeep(); renderMemo(); } }
       else if(act === 'exp-c') memoExportCall(Number(b.getAttribute('data-ci')));
+      else if(act === 'exp-sy') memoExportSy();
       else if(act === 'call-add'){ memoState.d.calls.push(instNewCall(memoState.d)); memoKeep(); renderMemo(); }
       else if(act === 'call-del'){
         var cs = memoState.d.calls, last = cs[cs.length - 1];
