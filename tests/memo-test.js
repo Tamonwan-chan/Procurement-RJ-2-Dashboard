@@ -163,6 +163,16 @@ h.load({ inside:true }).then(function(p){
   jobs.push(Promise.resolve().then(function(){ return blobBytes(w, I.get('buildMemoR')(g2, ry2)); })
     .then(function(buf){ LOT.files = unzip(buf); }, function(e){ LOT.err = e; }));
 
+  /* ย. to a state seller (#59): GPO / Red Cross order form + Garuda cover letter; drugs and non-drugs, plus budget money and 45 days */
+  var GOV = {}, govDoc = function(series){ return { no:series + '011-70', series:series, company:'องค์การเภสัชกรรม', lines:[] }; };
+  var gb = memoData('other'); gb.fund = 'budget'; gb.yDays = 45; gb.yOrg = 'ศูนย์บริการโลหิตแห่งชาติ สภากาชาดไทย';
+  [['drug', govDoc('W'), memoData('other')], ['non', govDoc('WM'), memoData('other')], ['budget', govDoc('W'), gb]].forEach(function(x){
+    jobs.push(Promise.resolve().then(function(){ return blobBytes(w, I.get('buildMemoYGov')(x[1], x[2])); })
+      .then(function(buf){ GOV[x[0]] = unzip(buf); }, function(e){ GOV[x[0]] = { err:e }; }));
+  });
+  GOV.form = ['องค์การเภสัชกรรม', 'ศูนย์บริการโลหิตแห่งชาติ สภากาชาดไทย', 'บริษัท ทดสอบ จำกัด'].map(I.get('memoYFormOf'));
+  GOV.org = ['องค์การเภสัชกรรม', 'สภากาชาดไทย', 'ศูนย์บริการโลหิตแห่งชาติ สภากาชาดไทย'].map(I.get('memoYOrgOf'));
+
   /* totals typed on the screen (question 48): an ex-VAT typed, VAT follows; a stale entry (items changed) falls back to the calculated values */
   var amtD = memoData('dksh'), amtAuto = I.get('memoTotalsAuto')(amtD), AMT = {};
   amtD.amt = { base:I.get('memoAmtBase')(amtAuto), ex:'20,561.00' };
@@ -255,6 +265,44 @@ h.load({ inside:true }).then(function(p){
       var rowsT = parse(w, AMT.files).tables[0].rows.map(function(r){ return r.cells.map(function(c){ return c.text; }).join('|'); });
       ok(rowsT.indexOf('มูลค่าที่ไม่รวมภาษี|20,561.00') >= 0 && rowsT.indexOf('ภาษีมูลค่าเพิ่ม 7%|1,439.00') >= 0 && rowsT.indexOf('รวมจำนวนเงินทั้งสิ้น|22,000.00') >= 0, 'typed totals printed in the ขย. table');
     }
+    scope = 'ย. state seller';
+    eq(GOV.form.join(), 'gov,gov,co', 'form picked from the company name');
+    eq(GOV.org.join(' | '), 'องค์การเภสัชกรรม | ศูนย์บริการโลหิตแห่งชาติ สภากาชาดไทย | ศูนย์บริการโลหิตแห่งชาติ สภากาชาดไทย', 'agency name from the company name');
+    ['drug', 'non', 'budget'].forEach(function(key){
+      scope = 'ย. state seller ' + key;
+      var f = GOV[key]; if(!f || f.err){ ok(false, 'build threw: ' + (f && f.err && (f.err.stack || f.err))); return; }
+      var d = parse(w, f), P = d.paras, y = key === 'non' ? 'ยว' : 'ย', org = key === 'budget' ? 'ศูนย์บริการโลหิตแห่งชาติ สภากาชาดไทย' : 'องค์การเภสัชกรรม';
+      var days = key === 'budget' ? 45 : 30, money = (key === 'budget' ? 'เงินงบประมาณ' : 'เงินบำรุง') + 'โรงพยาบาลราชวิถี 2 (รังสิต)';
+      ok(!!f['word/media/garuda.png'] && /media\/garuda\.png/.test(f['word/_rels/document.xml.rels'].toString()), 'Garuda packed and linked');
+      ok(/<wp:extent cx="1080000" cy="1080000"\/>/.test(d.xml), 'Garuda 3 cm high on the cover letter');
+      var br = P.filter(function(p){ return p.pageBreak; });
+      eq(br.length, 1, 'two pages: one page break');
+      ok(br[0] && br[0].jc === 'center' && /<w:pageBreakBefore\/>.*?<w:drawing>/.test(d.xml), 'cover letter starts with the Garuda, centred');
+      ok(!!find(P, new RegExp('^ประเภท  ' + (key === 'non' ? 'เวชภัณฑ์มิใช่ยา' : 'ยา') + '\\tเลขที่  ' + y + '\\.0005/2570$')), 'order number = ขย. number');
+      ok(!!find(P, /^ลงวันที่ {12}พฤศจิกายน {3}2569\t/), 'order date: month and year, day left blank');
+      eq(P.filter(function(p){ return p.text === 'เรียน  ผู้อำนวยการ' + org; }).length, 2, 'addressed to the agency on both pages');
+      var intro = find(P, /^ด้วย กลุ่มงาน/); ok(intro && intro.text.indexOf('โดยเงินประเภท ' + money + ' ') > 0, 'money type ' + money);
+      var t = d.tables[0];
+      eq(t.w, 10226, 'table width'); eq(sum(t.grid), 10226, 'columns add up'); eq(t.grid.length, 7, '7 columns like the sample');
+      var head = t.rows[0].cells.map(function(c){ return c.text.replace(/\n/g, ' '); });
+      eq(head.join('|'), 'ลำดับ ที่|รหัส GPU|รหัส UNSPSC|' + (key === 'non' ? 'รายการเวชภัณฑ์ที่มิใช่ยา' : 'รายการยา') + '|จำนวน|ราคาต่อหน่วย (รวม VAT)|วงเงิน (รวม VAT)', 'column order like the sample');
+      var r1 = t.rows[1].cells.map(function(c){ return c.text; });
+      ok(r1[1] === 'G1' && r1[2] === '42141' && r1[6] === '2,200.00', 'item row: GPU, UNSPSC, amount');
+      var rowsT = t.rows.map(function(r){ return r.cells.map(function(c){ return c.text; }).join('|'); });
+      ok(rowsT.indexOf('มูลค่าที่ไม่รวมภาษี|20,560.75') >= 0 && rowsT.indexOf('ภาษีมูลค่าเพิ่ม 7%|1,439.25') >= 0 && rowsT.indexOf('รวมจำนวนเงินทั้งสิ้น|' + WANT_TOTAL) >= 0, 'VAT = total ÷ 1.07 like the sample');
+      ok(!!find(P, new RegExp('^รวมทั้งสิ้น  ' + WANT_TOTAL + ' บาท \\(')), 'total line under the table');
+      ok(!!find(P, new RegExp('^ให้ส่งมอบภายในกำหนด ' + days + ' วัน นับตั้งแต่วันที่' + org + 'ได้รับใบสั่งซื้อ')), 'delivery ' + days + ' days, agency named');
+      ok(!!find(P, new RegExp('^รายการที่ไม่สามารถส่งมอบภายในกำหนด ' + days + ' วัน ' + org + 'ต้องแจ้ง')), 'late-item notice names the agency');
+      ok(!!find(P, /^\t\(ลงนาม\)\.+ผู้สั่งซื้อ$/), 'orderer signature line');
+      eq(P.filter(function(p){ return /^\t\(นายผู้อำนวยการ {3}ทดสอบ\)$/.test(p.text); }).length, 2, 'director signs both pages');
+      ok(!!find(P, /^ที่ สธ 0332\/\tโรงพยาบาลราชวิถี 2 \(รังสิต\)$/), 'cover letter number left blank after "ที่ สธ 0332/"');
+      ok(!!find(P, /^\tอำเภอธัญบุรี /), 'hospital address on two lines');
+      ok(!!find(P, new RegExp('^เรื่อง  สั่งซื้อ' + (key === 'non' ? 'วัสดุเวชภัณฑ์ไม่ใช่ยา \\(เภสัช\\)' : 'ยา') + 'ด้วย' + money.replace(/[()]/g, '\\$&') + ' เลขที่ ' + y + '\\.0005/2570$')), 'cover letter subject');
+      ok(!!find(P, /^สิ่งที่ส่งมาด้วย  ใบสั่งซื้อยาและเวชภัณฑ์ จำนวน 1 ฉบับ$/), 'enclosure line');
+      ok(!!find(P, new RegExp('จำนวน 4 รายการ .*รวมเป็นเงินทั้งสิ้น ' + WANT_TOTAL + ' บาท')), 'cover letter: items and total');
+      ok(!!find(P, /^โทร\. /), 'footer phone line');
+    });
+
     /* "ใบที่ส่งออกแล้ว" search by memo number with the book name (#56, 25 Nov 2026) */
     scope = 'history search';
     I.set('quoteHist', { slot:'_quotes', next:{}, docs:[
@@ -269,6 +317,21 @@ h.load({ inside:true }).then(function(p){
     eq(hq('ขว.0012'), '', 'number filled in by the program, not exported: not matched');
     eq(hq('0684'), '', 'auto numbers never exported: not matched');
     ok(/ · ภย\.0683\/2569 · ขย\.0032\/2570$/.test(hs.options[0].textContent), 'memo numbers shown in the list');
+
+    /* memo screen (#59): a GPO quote opens with the state-seller form; switching back shows the company fields */
+    scope = 'memo screen state seller';
+    I.get('quoteHist').docs.push({ no:'W096-70', series:'W', company:'องค์การเภสัชกรรม', date:'2026-12-01', lines:[{ id:'X4', name:'DRUG D', qty:2, price:10 }] });
+    w.Element.prototype.scrollIntoView = w.Element.prototype.scrollIntoView || function(){};   /* jsdom has no scrolling */
+    I.get('memoOpen')('W096-70');
+    var mb = p.document.getElementById('memo-box'), sel = mb.querySelector('[data-f="yForm"]');
+    ok(sel && sel.value === 'gov', 'GPO quote: state-seller form picked');
+    ok(mb.querySelector('[data-f="yOrg"]') && mb.querySelector('[data-f="yOrg"]').value === 'องค์การเภสัชกรรม', 'agency field filled');
+    ok(mb.querySelector('[data-f="yDays"]') && mb.querySelector('[data-f="yDays"]').value === '30', 'delivery 30 days');
+    ok(!mb.querySelector('[data-f="bill"]'), 'company bill fields hidden');
+    ok(/ใบสั่งซื้อ \+ หนังสือนำส่ง/.test(mb.querySelector('[data-act="exp-y"]').textContent), 'export button names both pages');
+    sel.value = 'co'; sel.dispatchEvent(new w.Event('change', { bubbles:true }));
+    ok(!!mb.querySelector('[data-f="bill"]') && !mb.querySelector('[data-f="yOrg"]'), 'switched to the company form');
+    eq(I.get('qFind')('W096-70').memo.yForm, 'co', 'choice kept with the quote');
 
     scope = 'page';
     ok(!p.errors.length, 'no script errors' + (p.errors.length ? ': ' + p.errors.join(' | ') : ''));

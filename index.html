@@ -3755,6 +3755,80 @@
     return docxBlob(body, null, { top:568, right:849, bottom:1440, left:1440 });
   }
 
+  /* ย. ถึงหน่วยงานรัฐ (องค์การเภสัชกรรม / ศูนย์บริการโลหิตแห่งชาติ สภากาชาดไทย) — #59 · พี่โอม 18 พ.ย. 69 + 29 พ.ย. 69 ("ฝาก format ซื้อยากับหน่วยงานราชการก่อน")
+     แบบตาม ย.0498/2569 (GPO) และ ย.0422/2569 (สภากาชาด) ที่พี่โอมส่ง: หน้า 1 ใบสั่งซื้อยาและเวชภัณฑ์แบบของหน่วยงาน · หน้า 2 หนังสือนำส่ง (ครุฑ)
+     เลข ย. เล่มเดิม (= เลข ขย.) · ภย. / ขย. / รย. เหมือนเดิม · ค่าที่ยังรอคำตอบ (ข้อ 66–67): สองหน่วยงานใช้แบบเดียวกัน ต่างแค่ชื่อหน่วยงาน (แก้ได้)
+     เลขหนังสือนำส่ง "ที่ สธ 0332/" เว้นเลขไว้เติมจากสารบรรณ · กำหนดส่ง 30 วัน (แก้ได้) · VAT = วงเงิน ÷ 1.07 ตามใบตัวอย่าง (11,869.16 + 830.84 = 12,700.00) */
+  var GOV_RX = /องค์การเภสัชกรรม|GPO|สภากาชาด|ศูนย์บริการโลหิต/i;
+  var GOV_LINE = 'กลุ่มงานเภสัชกรรม โรงพยาบาลราชวิถี 2 (รังสิต)  รหัส 5020000  โทร 70005',
+      GOV_ADDR = '62/38 ตำบลประชาธิปัตย์ อำเภอธัญบุรี จังหวัดปทุมธานี 12130', GOV_BOOK = 'สธ 0332/', GOV_TEL = 'โทร. 0 2592 9599 ต่อ 70005-7';
+  function memoYFormOf(company){ return GOV_RX.test(String(company || '')) ? 'gov' : 'co'; }
+  function memoYOrgOf(company){
+    var c = String(company || '');
+    return /สภากาชาด|โลหิต/.test(c) ? 'ศูนย์บริการโลหิตแห่งชาติ สภากาชาดไทย' : /องค์การเภสัชกรรม|GPO/i.test(c) ? 'องค์การเภสัชกรรม' : c.replace(/^\s+|\s+$/g, '');
+  }
+  function memoMonthTh(iso){ var s = memoDateTh(iso || todayIso()).split(' '); return s.slice(1).join('   '); }   /* "ธันวาคม   2569" (วันที่เว้นไว้เติมตอนลงนาม ตามใบตัวอย่าง) */
+  function buildMemoYGov(doc, d){
+    var k = memoKindOf(doc), t = memoTotals(d), n = d.lines.length, S = 28, drug = k === MEMO_KIND.drug;
+    var o = memoSet.org || {}, hosp = o.hosp, dept = o.dept, dir = memoPerson(d.director);
+    var org = String(d.yOrg || memoYOrgOf(doc.company)).trim() || '…………………………', days = d.yDays || 30;
+    var addr = String(o.addrG || GOV_ADDR).trim(), cut = addr.indexOf('อำเภอ'), addr1 = cut > 0 ? addr.slice(0, cut).trim() : addr, addr2 = cut > 0 ? addr.slice(cut).trim() : '';
+    var fund = (d.fund === 'budget' ? 'เงินงบประมาณ' : 'เงินบำรุง') + hosp, month = memoMonthTh(d.yDate), no = k.y + '.' + d.kNo;
+    var dirName = '(' + (dir ? dir.name : '...............................................') + ')', dirSign = memoSign(dir) || 'ผู้อำนวยการ' + hosp;
+    function P(text, o2){ o2 = o2 || {}; return wPara(wRun(text, { sz:o2.sz || S, b:o2.b }), o2); }
+    var cols = [{ h:'ลำดับ\nที่', w:600, jc:'center' }, { h:'รหัส GPU', w:1000, jc:'center', num:1 }, { h:'รหัส\nUNSPSC', w:1150, jc:'center', num:1 }, { h:k.col, w:3076, flex:1 },
+      { h:'จำนวน', w:1700, jc:'center' }, { h:'ราคาต่อหน่วย\n(รวม VAT)', w:1200, jc:'right', num:1 }, { h:'วงเงิน\n(รวม VAT)', w:1500, jc:'right', num:1 }];
+    var rows = [{ head:true, cells:cols.map(function(c){ return { t:c.h }; }) }];
+    d.lines.forEach(function(l, i){
+      var q = +l.qty || 0;
+      rows.push({ cells:[{ t:(i + 1) + '.' }, { t:l.gpu }, { t:l.unspsc }, { t:l.name }, { t:memoQty(l.qty, l.unit) + memoPackShort(l) }, { t:fmt2(+l.price || 0) },
+        { t:fmt2(Math.round(q * (+l.price || 0) * 100) / 100) }] });
+    });
+    var nc = cols.length;
+    rows.push({ cells:[{ t:'มูลค่าที่ไม่รวมภาษี', span:nc - 1, jc:'right' }, { t:fmt2(t.ex) }] });
+    rows.push({ cells:[{ t:'ภาษีมูลค่าเพิ่ม 7%', span:nc - 1, jc:'right' }, { t:fmt2(t.vat) }] });
+    rows.push({ cells:[{ t:'รวมจำนวนเงินทั้งสิ้น', span:nc - 1, jc:'right', b:1 }, { t:fmt2(t.total), b:1 }] });
+    rows.push({ cells:[{ t:'จำนวนรวม ' + n + ' รายการ รวมเป็นเงินทั้งสิ้น\t(' + bahtText(t.total) + ')', span:nc, jc:'left', tabs:[['right', MEMO_TBL_Y.w - 160]] }] });
+    fitCols(cols, rows, MEMO_TBL_SZ);
+    var CIND = { left:720, jc:'thaiDistribute' }, SIGN = { tabs:[['center', 6400]] };
+    /* หน้า 1: ใบสั่งซื้อยาและเวชภัณฑ์ (แบบของหน่วยงาน) */
+    var page1 =
+      P('ส่วนราชการ  ' + (o.lineG || GOV_LINE)) +
+      wPara(wRun('ใบสั่งซื้อยาและเวชภัณฑ์', { b:1, sz:40 }), { jc:'center', before:120, after:60 }) +
+      P('ประเภท  ' + (drug ? 'ยา' : 'เวชภัณฑ์มิใช่ยา') + '\tเลขที่  ' + no, { tabs:[['left', 4536]] }) +
+      P('ลงวันที่  ' + '          ' + month + '\tซื้อสำหรับ (หน่วยงาน)  คลังยาและเวชภัณฑ์', { tabs:[['left', 4536]] }) +
+      P('เรียน  ผู้อำนวยการ' + org, { before:120 }) +
+      P('ด้วย ' + dept + ' ' + hosp + ' ขอสั่งซื้อยาและเวชภัณฑ์ เพื่อใช้ในงาน/โครงการ โดยเงินประเภท ' + fund + ' ตามรายการดังต่อไปนี้', { first:1418, jc:'thaiDistribute', after:120 }) +
+      wTable(rows, cols, { sz:MEMO_TBL_SZ, headSz:MEMO_TBL_HEAD_SZ, ind:MEMO_TBL_Y.ind }) +
+      P('รวมทั้งสิ้น  ' + fmt2(t.total) + ' บาท (' + bahtText(t.total) + ')', { before:120 }) +
+      P('เงื่อนไขการสั่งซื้อ', { b:1, before:120 }) +
+      P('ให้ส่งมอบ ณ ' + dept + ' ' + hosp + ' ที่อยู่ ' + addr, CIND) +
+      P('ให้ส่งมอบภายในกำหนด ' + days + ' วัน นับตั้งแต่วันที่' + org + 'ได้รับใบสั่งซื้อ หากส่งมอบเกินเวลาดังกล่าว ขอสงวนสิทธิ์ปรับเป็นรายวัน อัตราร้อยละ 0.20 ของราคาสิ่งของที่ยังไม่ได้รับมอบ', CIND) +
+      P('รายการที่ไม่สามารถส่งมอบภายในกำหนด ' + days + ' วัน ' + org + 'ต้องแจ้งให้ทราบภายใน 15 วันทำการนับตั้งแต่ได้รับใบสั่งซื้อ และไม่นำวงเงินในรายการนี้ไปเพิ่มในรายการอื่น', CIND) +
+      P('ถ้าวงเงินที่แจ้งใบสั่งซื้อต่ำกว่าราคาจำหน่าย ให้' + org + 'เพิ่มจำนวนในรายการ (เฉพาะยา/เวชภัณฑ์ที่' + org + 'เป็นผู้ผลิตได้เองหรือสำรองไว้) หรือตัดจำนวนในรายการที่ให้ครบตามวงเงิน', CIND) +
+      P('\t(ลงนาม)...............................................................ผู้สั่งซื้อ', { tabs:[['center', 6400]], before:600 }) +
+      P('\t' + dirName, SIGN) + P('\t' + dirSign, SIGN);
+    /* หน้า 2: หนังสือนำส่ง (ครุฑ) · เลขหนังสือเว้นไว้เติมจากสารบรรณ (ข้อ 67) */
+    var g = memoSet.garuda, G = g ? { ext:g.ext, bytes:g.bytes, cx:Math.round(g.cx * 1080000 / g.cy), cy:1080000 } : null;   /* ครุฑหนังสือภายนอก สูง 3 ซม. */
+    var AT = { tabs:[['left', 5670]] }, LET = { first:1418, jc:'thaiDistribute' };
+    var page2 =
+      wPara(G ? wGaruda(G) : '', { jc:'center', pageBreak:true }) +
+      P('ที่ ' + (o.bookG || GOV_BOOK) + '\t' + hosp, AT) +
+      P('\t' + addr1, AT) + (addr2 ? P('\t' + addr2, AT) : '') +
+      P('\t' + '          ' + month, { tabs:[['left', 4536]], before:120, after:120 }) +
+      P('เรื่อง  สั่งซื้อ' + k.what + 'ด้วย' + fund + ' เลขที่ ' + no) +
+      P('เรียน  ผู้อำนวยการ' + org, { before:120 }) +
+      P('สิ่งที่ส่งมาด้วย  ใบสั่งซื้อยาและเวชภัณฑ์ จำนวน 1 ฉบับ', { before:120, after:120 }) +
+      P('ด้วย ' + hosp + ' มีความประสงค์จะสั่งซื้อ' + k.what + ' จำนวน ' + n + ' รายการ ดังใบสั่งซื้อยาและเวชภัณฑ์ที่แนบมาพร้อมหนังสือนี้ ซึ่งรวมเป็นเงินทั้งสิ้น ' + fmt2(t.total) + ' บาท (' + bahtText(t.total) + ')', LET) +
+      P('ในการนี้ ' + hosp + ' จึงใคร่ขอให้ท่านพิจารณาจัดหา' + k.what + 'ตามรายการสั่งซื้อดังกล่าวแล้วจัดส่งให้' + hosp + ' ภายในกำหนดด้วย ' +
+        (drug ? 'หากยารายการใดที่ท่านไม่สามารถจัดยาให้ได้' : 'หากรายการใดที่ท่านไม่สามารถจัดหาให้ได้') + ' ขอได้โปรดแจ้งให้' + hosp + ' ทราบโดยด่วนด้วย', { first:1418, jc:'thaiDistribute', before:120 }) +
+      P('จึงเรียนมาเพื่อโปรดพิจารณาดำเนินการต่อไปด้วย จะเป็นพระคุณ', { first:1418, before:120 }) +
+      P('\tขอแสดงความนับถือ', { tabs:[['center', 6400]], before:240 }) +
+      P('\t' + dirName, { tabs:[['center', 6400]], before:1200 }) + P('\t' + dirSign, SIGN) +
+      P(dept + ' ' + hosp, { before:1440 }) + P(o.telG || GOV_TEL);
+    return docxBlob(page1 + page2, G, { top:568, right:849, bottom:1440, left:1440 });
+  }
+
   /* ---- หน้าต่างออกบันทึก ---- */
   var memoState = { no:'', d:null, setOpen:false, msg:'' }, memoTimer;
   function memoDoc(){ return qFind(memoState.no); }
@@ -3769,6 +3843,7 @@
       planRef:s.planRef != null ? s.planRef : memoSet.planRef[memoFY(s.pDate || today)] || '',
       kNo:s.kNo || memoNextNo(k.k, memoFY(today)), kDate:s.kDate || '', yDate:s.yDate || '',
       bill:s.bill || '', billDate:s.billDate || '', days:s.days || 5, layout:s.layout || memoLayoutOf(doc.company), amt:s.amt || null, fund:s.fund || 'keep',
+      yForm:s.yForm || memoYFormOf(doc.company), yOrg:s.yOrg != null ? s.yOrg : memoYOrgOf(doc.company), yDays:s.yDays || 30,   /* ย. หน่วยงานรัฐ (#59) */
       committee:memoSeats(s.committee || pick.committee), officer:s.officer || pick.officer || '', head:s.head || pick.head || '',
       supHead:s.supHead || (s.pNo && s.head) || pick.supHead || '',     /* บันทึกเดิม: หัวหน้ากลุ่มงานคนเดิมลงนาม ขย. ไปแล้ว */
       exec:s.exec || pick.exec || '', director:s.director || pick.director || '',
@@ -3809,6 +3884,7 @@
     if(d.kDate && d.pDate && d.kDate <= d.pDate) w.push('วันที่ ขย. / ขว. ควรอยู่หลังวันที่ ภย. / ภว.');
     if(!memoSet.garuda) w.push('ยังไม่มีตราครุฑ — ลากไฟล์บันทึกข้อความ (.docx) เดิม 1 ไฟล์ มาวางในหน้าโปรแกรม (หน้าไหนก็ได้ หรือที่ช่องนำเข้าในหน้า ข้อมูล)');
     if(!d.planRef) w.push('ยังไม่ได้ใส่หนังสืออ้างอิงแผน');
+    if(d.yForm === 'gov' && !d.director) w.push('ยังไม่ได้เลือกผู้อำนวยการ (ลงนามใบสั่งซื้อและหนังสือนำส่งหน่วยงานรัฐ)');
     return w;
   }
   /* วงเงินแผนคงเหลือ = วงเงินแผน (planfin ปีงบ) − PO_inven รับจากการสั่งซื้อแล้ว (101) ของกองนั้น — พี่โอม 3 พ.ย. 69 (#4)
@@ -3945,6 +4021,11 @@
           '<label class="q-field">ส่วนราชการ (รย. / รยว.) <input class="q-in" data-org="lineR" value="' + esc(set.org.lineR || RY_LINE) + '" style="width:420px"></label>' +
           '<label class="q-field">ชื่อโรงพยาบาล <input class="q-in" data-org="hosp" value="' + esc(set.org.hosp) + '" style="width:220px"></label>' +
           '<label class="q-field">กลุ่มงาน <input class="q-in" data-org="dept" value="' + esc(set.org.dept) + '" style="width:160px"></label></div>' +
+        '<div class="table-tools" style="margin:6px 0 0">' +
+          '<label class="q-field">ส่วนราชการ (ย. หน่วยงานรัฐ) <input class="q-in" data-org="lineG" value="' + esc(set.org.lineG || GOV_LINE) + '" style="width:420px"></label>' +
+          '<label class="q-field">ที่อยู่โรงพยาบาล <input class="q-in" data-org="addrG" value="' + esc(set.org.addrG || GOV_ADDR) + '" style="width:420px"></label>' +
+          '<label class="q-field">เลขหนังสือนำส่ง "ที่" <input class="q-in" data-org="bookG" value="' + esc(set.org.bookG || GOV_BOOK) + '" style="width:110px"></label>' +
+          '<label class="q-field">ท้ายหนังสือนำส่ง <input class="q-in" data-org="telG" value="' + esc(set.org.telG || GOV_TEL) + '" style="width:240px"></label></div>' +
         '<div class="table-note" style="margin:8px 0 0">ตราครุฑ: ' + (set.garuda ? 'มีแล้ว (จาก ' + esc(set.garuda.file || 'ไฟล์ Word') + ')' : 'ยังไม่มี — ลากไฟล์บันทึกข้อความ (.docx) เดิม 1 ไฟล์ มาวางในหน้าโปรแกรม (หน้าไหนก็ได้)') + '</div></div>' : '') +
       '<div class="table-tools" style="margin:8px 0 0">' + who + '</div>' +
       '<div class="memo-step">2. ' + k.p + '. / ' + k.k + '. / ' + k.y + '. — เลขที่ วันที่ และหนังสืออ้างอิง</div>' +
@@ -3952,8 +4033,14 @@
         '<label class="q-field">หนังสืออ้างอิงแผน (ต่อจาก "ตามหนังสือ' + esc(set.org.hosp) + '") <input class="q-in" data-f="planRef" value="' + esc(d.planRef) + '" style="width:520px" placeholder="เช่น แจ้งร่างแผน… ที่ ว.52/2569 ลงวันที่ 6 ตุลาคม 2569"></label></div>' +
       '<div class="table-tools">' + F(k.k + '. / ' + k.y + '. เลขที่', 'kNo', ' style="width:100px"') + F(k.k + '. วันที่', 'kDate', ' type="date"') +
         '<label class="q-field">แหล่งเงิน (' + k.k + '. ข้อ 4) <select class="search field-select" data-f="fund">' + Object.keys(CR_FUND).map(function(f){ return '<option value="' + f + '"' + (d.fund === f ? ' selected' : '') + '>' + CR_FUND[f] + '</option>'; }).join('') + '</select></label></div>' +
-      '<div class="table-tools">' + F(k.y + '. (หนังสือสั่งซื้อ) วันที่', 'yDate', ' type="date"') +
-        F('เลขที่ใบเสนอราคา / บิลของบริษัท', 'bill', ' style="width:140px"') + F('ลงวันที่', 'billDate', ' type="date"') + F('กำหนดส่ง (วันทำการ)', 'days', ' style="width:50px" inputmode="numeric"') + '</div>' +
+      '<div class="table-tools"><label class="q-field">แบบ ' + k.y + '. <select class="search field-select" data-f="yForm">' +
+        [['co', 'หนังสือสั่งซื้อ (บริษัท)'], ['gov', 'ใบสั่งซื้อหน่วยงานรัฐ + หนังสือนำส่ง (องค์การเภสัชกรรม / สภากาชาด)']].map(function(o){
+          return '<option value="' + o[0] + '"' + (d.yForm === o[0] ? ' selected' : '') + '>' + o[1] + (o[0] === memoYFormOf(doc.company) ? ' (ตามบริษัท)' : '') + '</option>'; }).join('') + '</select></label>' +
+        F(k.y + '. วันที่', 'yDate', ' type="date"') +
+        (d.yForm === 'gov'
+          ? F('เรียน ผู้อำนวยการ', 'yOrg', ' style="width:300px"') + F('กำหนดส่ง (วัน)', 'yDays', ' style="width:50px" inputmode="numeric"')
+          : F('เลขที่ใบเสนอราคา / บิลของบริษัท', 'bill', ' style="width:140px"') + F('ลงวันที่', 'billDate', ' type="date"') + F('กำหนดส่ง (วันทำการ)', 'days', ' style="width:50px" inputmode="numeric"')) + '</div>' +
+      (d.yForm === 'gov' ? '<div class="table-note" style="margin:0">' + k.y + '. หน่วยงานรัฐ: หน้า 1 ใบสั่งซื้อยาและเวชภัณฑ์ · หน้า 2 หนังสือนำส่ง (ครุฑ) เลขหนังสือ "ที่ ' + esc(set.org.bookG || GOV_BOOK) + '" เว้นไว้เติมจากสารบรรณ · วันที่ใส่เฉพาะเดือนและปี เว้นวันไว้เติมตอนลงนาม · ผู้ลงนาม = ผู้อำนวยการ</div>' : '') +
       '<div class="memo-step">3. รายการ (ยอดคงเหลือจากคลังยา · อัตราการใช้จาก userate · ราคากลางจาก DATA Template · ราคาซื้อครั้งสุดท้ายจาก PO_inven — แก้ได้ทุกช่อง)</div>' +
       '<div class="table-tools"><label class="q-field">คอลัมน์ราคาในตาราง ' + k.p + '. / ' + k.k + '. / ' + k.y + '. <select class="search field-select" data-f="layout">' +
         MEMO_LAYOUTS.map(function(o){ return '<option value="' + o[0] + '"' + (d.layout === o[0] ? ' selected' : '') + '>' + o[1] + (o[0] === memoLayoutOf(doc.company) ? ' (ตามบริษัท)' : '') + '</option>'; }).join('') +
@@ -3964,7 +4051,7 @@
       '<div class="table-tools" style="margin:10px 0 0">' +
         '<button type="button" class="btn-solid" data-act="exp-p">ส่งออก ' + k.p + '. (.docx)</button>' +
         '<button type="button" class="btn-solid" data-act="exp-k">ส่งออก ' + k.k + '. (.docx)</button>' +
-        '<button type="button" class="btn-solid" data-act="exp-y">ส่งออก ' + k.y + '. หนังสือสั่งซื้อ (.docx)</button>' +
+        '<button type="button" class="btn-solid" data-act="exp-y">ส่งออก ' + k.y + '. ' + (d.yForm === 'gov' ? 'ใบสั่งซื้อ + หนังสือนำส่ง' : 'หนังสือสั่งซื้อ') + ' (.docx)</button>' +
         '<button type="button" class="btn-ghost" data-act="reset-lines">ดึงรายการจากใบเสนอราคาใหม่</button></div>';
     Array.prototype.forEach.call(box.querySelectorAll("[data-keep]"), function(el){ var v = keep[el.getAttribute("data-keep")]; if(v){ el.scrollLeft = v[0]; el.scrollTop = v[1]; } });
   }
@@ -3989,7 +4076,7 @@
     try{
       if(which === 'p'){ blob = buildMemoP(doc, d); name = k.p + d.pNo.replace('/', '-') + ' ' + safe + '.docx'; memoBump(k.p, d.pNo); }
       else if(which === 'k'){ blob = buildMemoK(doc, d); name = k.k + d.kNo.replace('/', '-') + ' ' + safe + '.docx'; memoBump(k.k, d.kNo); }
-      else { blob = buildMemoY(doc, d); name = 'ใบสั่งซื้อ ' + k.y + d.kNo.replace('/', '-') + ' ' + safe + '.docx'; memoBump(k.k, d.kNo); }
+      else { blob = d.yForm === 'gov' ? buildMemoYGov(doc, d) : buildMemoY(doc, d); name = 'ใบสั่งซื้อ ' + k.y + d.kNo.replace('/', '-') + ' ' + safe + '.docx'; memoBump(k.k, d.kNo); }
     }catch(err){ memoState.msg = 'สร้างไฟล์ไม่สำเร็จ: ' + (err && err.message ? err.message : err); document.getElementById('memo-sum').innerHTML = memoSumHtml(); return; }
     saveBlob(blob, name);
     /* จดว่าเลขนี้ออกไปแล้ว เมื่อไร โดยใคร (เดิมเลขในบันทึกถูกเติมไว้ก่อนส่งออก จึงแยกไม่ได้ว่าพิมพ์จริงหรือยัง) */
@@ -4008,7 +4095,7 @@
     box.addEventListener('input', function(e){
       var t = e.target, d = memoState.d; if(!d) return;
       if(t.hasAttribute('data-f')){
-        d[t.getAttribute('data-f')] = t.getAttribute('data-f') === 'days' ? (Number(t.value) || '') : t.value;
+        d[t.getAttribute('data-f')] = /^(days|yDays)$/.test(t.getAttribute('data-f')) ? (Number(t.value) || '') : t.value;
         if(d.auto && t.getAttribute('data-f') === 'pNo') d.auto.p = false;   /* พิมพ์เลขเอง = ไม่เติมใหม่ */
         if(d.auto && t.getAttribute('data-f') === 'kNo') d.auto.k = false;
       }
@@ -4047,6 +4134,7 @@
         memoSaveSet(); renderMemo();
       } else if(t.hasAttribute('data-p')){ renderMemo(); }
       else if(t.getAttribute('data-f') === 'layout'){ d.layout = t.value; memoKeep(); renderMemo(); }
+      else if(t.getAttribute('data-f') === 'yForm'){ d.yForm = t.value; memoKeep(); renderMemo(); }
       else if(t.hasAttribute('data-amt') && d.amt){   /* ออกจากช่อง: จัดรูปตัวเลข 217532.71 → 217,532.71 */
         var av = memoAmtVal(d.amt[t.getAttribute('data-amt')]);
         if(av !== null){ d.amt[t.getAttribute('data-amt')] = fmt2(av); memoKeep(); memoAmtRefresh(true); }
