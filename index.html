@@ -3639,7 +3639,7 @@
         ' กลุ่มงานเภสัชกรรมมีความประสงค์ขอซื้อ' + k.what + ' จำนวน ' + d.lines.length + ' รายการ วงเงิน ' + fmt2(t.total) + ' บาท (' + bahtText(t.total) + ') เพื่อใช้ในการรักษาผู้ป่วยของ ' + doc.company +
         ' ดังมีรายการต่อไปนี้ ตามขอใบเสนอราคาเลขที่ ' + String(doc.no).toLowerCase()), { first:1418, jc:'thaiDistribute', after:120 }) +
       memoItemTable(d, k, t) +
-      wPara(wRun('รายละเอียดตามเอกสารที่แนบมา ทั้งนี้ขอเสนอแต่งตั้งคณะกรรมการ ดังต่อไปนี้'), { first:1418, before:120 }) +
+      wPara(wRun('รายละเอียดตามเอกสารที่แนบมา ' + (d.inst ? instText(d) + ' ' : '') + 'ทั้งนี้ขอเสนอแต่งตั้งคณะกรรมการ ดังต่อไปนี้'), { first:1418, before:120, jc:'thaiDistribute' }) +   /* ส่งมอบเป็นงวด: ตาม ภย.0020 (#60) */
       wPara(wRun('คณะกรรมการตรวจรับพัสดุ (ภายใน ' + (d.days || 5) + ' วันทำการ) ประกอบด้วย'), I) +
       memoCommittee(d) +
       wPara(wRun('จึงเรียนมาเพื่อโปรดพิจารณา และดำเนินการต่อไปด้วย จะเป็นพระคุณ'), { first:1418, before:120 }) +
@@ -3664,7 +3664,7 @@
       wPara(wRun('3. ราคากลางของพัสดุที่จะซื้อ จำนวน ' + fmt2(t.ref) + ' บาท (' + bahtText(t.ref) + ')'), { first:720, jc:'thaiDistribute', pageBreak:true }) +
       /* แหล่งเงิน (พี่โอมตอบข้อ 44 · 25 พ.ย. 69): งบประมาณ = "ด้วยเงินงบประมาณ ปีงบประมาณ 2569" ตามภาพ ขย. ของพี่โอม · ย. / ยว. ไม่มีข้อความแหล่งเงิน */
       wPara(wRun('4. วงเงิน จำนวน ' + fmt2(t.total) + ' บาท (' + bahtText(t.total) + ') ' + (d.fund === 'budget' ? 'ด้วยเงินงบประมาณ' : 'เงินบำรุง' + memoSet.org.hosp) + ' ปีงบประมาณ ' + fy), NUM) +
-      wPara(wRun('5. กำหนดเวลาที่ต้องการใช้พัสดุ ' + (d.days || 5) + ' วันทำการ โดยนับถัดจากวันที่ผู้ขายได้รับหนังสือสั่งซื้อ'), NUM) +
+      wPara(wRun(d.inst ? '5. กำหนดเวลา ' + instText(d) : '5. กำหนดเวลาที่ต้องการใช้พัสดุ ' + (d.days || 5) + ' วันทำการ โดยนับถัดจากวันที่ผู้ขายได้รับหนังสือสั่งซื้อ'), NUM) +   /* ส่งมอบเป็นงวด: ตาม ขย.0173 (#60) */
       wPara(wRun('6. วิธีจะซื้อโดยเฉพาะเจาะจง ตามความในมาตรา ๕๖(๒)(ข) แห่งพระราชบัญญัติการจัดซื้อจัดจ้างและการบริหารพัสดุภาครัฐ พ.ศ. ๒๕๖๐ และกฎกระทรวงกำหนดวงเงินการจัดซื้อจัดจ้างพัสดุโดยวิธีเฉพาะเจาะจง ' +
         'วงเงินการจัดซื้อจัดจ้างที่ไม่ทำข้อตกลงเป็นหนังสือ และวงเงินการจัดซื้อจัดจ้างในการแต่งตั้งผู้ตรวจรับพัสดุ พ.ศ.2560 เมื่อวันที่ 23 สิงหาคม 2560 ข้อ 1 การจัดซื้อจัดจ้างสินค้า งานบริการ หรืองานก่อสร้างที่มีการผลิต ' +
         'จำหน่าย ก่อสร้าง หรือให้บริการทั่วไป และมีวงเงินในการจัดซื้อจัดจ้างครั้งหนึ่งไม่เกิน 500,000 บาท ให้ใช้วิธีเฉพาะเจาะจง'), NUM) +
@@ -3691,6 +3691,22 @@
     var s = String(l.pack || '').trim(), m = /^1\s+(\S+)\s*\((.+)\)$/.exec(s);
     if(m) return '\n(' + m[2] + '/' + m[1] + ')';
     return s && s !== '1 ' + l.unit ? '\n(' + s + ')' : '';
+  }
+  /* ซื้อทั้งปี ส่งมอบเป็นงวด (ซอยบิล) — #60 · พี่โอม 18 พ.ย. 69 (ICEBOX v3.0) · ตัวอย่าง ภย.0020 / ขย.0173 / ย.0173-69 AMLODIPINE
+     ภย. / ขย. / ย. ใบหลัก: "โดยกำหนดส่งมอบภายในวันที่ <สิ้นปีงบ> ส่งมอบเป็นงวด ๆ …" แทน "ภายใน 5 วันทำการ" · จำนวนทั้งปี
+     ใบสั่งซื้อแต่ละงวด ย.<เลข ขย.>.1, .2 … (ไม่ใช้เลขใหม่จากเล่ม) จำนวนเฉพาะงวดนั้น กำหนดส่งตามปกติ (วันทำการ)
+     ผู้ลงนามช่องผู้อำนวยการของงวด เลือกแยกได้ (ตัวอย่างงวดลงนามโดยรองผู้อำนวยการ ตั้งต้น = ผู้บริหารที่เสนอความเห็นใน ขย.) · รย. อ้าง ขย. เดิม ไม่เปลี่ยน */
+  function instKey(l){ return String(l.id || l.qname || l.name || ''); }
+  function instEndOf(d){ return d.instEnd || (memoFY(d.kDate || d.pDate) - 543) + '-09-30'; }
+  function instText(d){ return 'โดยกำหนดส่งมอบภายในวันที่ ' + memoDateTh(instEndOf(d)) + ' ส่งมอบเป็นงวด ๆ ตามความต้องการของโรงพยาบาล และเบิกจ่ายตามจริง'; }
+  function instUsed(d, key){ return (d.calls || []).reduce(function(s, c){ return s + (+((c.qty || {})[key]) || 0); }, 0); }
+  function instNo(d, i){ var no = String(d.kNo || ''), j = no.indexOf('/'); return j < 0 ? no + '.' + (i + 1) : no.slice(0, j) + '.' + (i + 1) + no.slice(j); }
+  /* บันทึกของงวดที่ i: รายการที่สั่งงวดนี้ (จำนวน > 0) · ยอดคำนวณใหม่ (ไม่ใช้ยอดที่แก้เองของใบหลัก) */
+  function instCallD(d, i){
+    var c = d.calls[i] || {}, x = JSON.parse(JSON.stringify(d));
+    x.amt = null; x.inst = false; x.yNo = instNo(d, i); x.yDate = c.date || ''; x.days = c.days || 5; x.director = c.signer || '';
+    x.lines = x.lines.map(function(l){ l.qty = +((c.qty || {})[instKey(l)]) || 0; return l; }).filter(function(l){ return l.qty > 0; });
+    return x;
   }
   function buildMemoY(doc, d){
     var k = memoKindOf(doc), t = memoTotals(d), n = d.lines.length, S = 28, drug = k === MEMO_KIND.drug;
@@ -3729,11 +3745,12 @@
     fitCols(cols, rows, MEMO_TBL_SZ);
     var hosp = memoSet.org.hosp;
     var body = wPara(wRun('หนังสือสั่งซื้อ', { b:1, sz:44 }), { jc:'center', after:120 }) +
-      P('เลขที่  ' + k.y + '.' + d.kNo) +
+      P('เลขที่  ' + k.y + '.' + (d.yNo || d.kNo)) +
       P('วันที่  ' + memoDateTh(d.yDate), { after:120 }) +
       P('ถึง  ' + doc.company + ' ตามใบของ ' + doc.company) +
       P('เลขที่  ' + (d.bill || '…………………') + '   ลงวันที่  ' + (memoDateTh(d.billDate) || '…………………') + '   ' + hosp + ' ได้รับราคาและตกลงซื้อของ', { jc:'thaiDistribute' }) +
-      P('จำนวน ' + n + ' รายการ จึงให้ผู้ขายส่งของ ณ ' + memoSet.org.dept + ' ' + hosp + ' ภายใน ' + (d.days || 5) + ' วันทำการ โดยนับถัดจากวันที่ผู้ขายได้รับหนังสือสั่งซื้อนี้ ดังรายการต่อไปนี้', { jc:'thaiDistribute', after:120 }) +
+      P('จำนวน ' + n + ' รายการ จึงให้ผู้ขายส่งของ ณ ' + memoSet.org.dept + ' ' + hosp + ' ' +
+        (d.inst ? instText(d) : 'ภายใน ' + (d.days || 5) + ' วันทำการ โดยนับถัดจากวันที่ผู้ขายได้รับหนังสือสั่งซื้อนี้') + ' ดังรายการต่อไปนี้', { jc:'thaiDistribute', after:120 }) +
       wTable(rows, cols, { sz:MEMO_TBL_SZ, headSz:MEMO_TBL_HEAD_SZ, ind:MEMO_TBL_Y.ind }) +
       P('สิ่งของตามรายการข้างต้นนี้ สำหรับใช้ในราชการ' + hosp, { before:120 }) +
       wPara(wRun('ตามบันทึกเลขที่  ', { sz:S }) + wRun(k.k + '.' + d.kNo + '   วันที่  ' + memoDateTh(d.kDate), { sz:S, b:1 })) +
@@ -3844,6 +3861,7 @@
       kNo:s.kNo || memoNextNo(k.k, memoFY(today)), kDate:s.kDate || '', yDate:s.yDate || '',
       bill:s.bill || '', billDate:s.billDate || '', days:s.days || 5, layout:s.layout || memoLayoutOf(doc.company), amt:s.amt || null, fund:s.fund || 'keep',
       yForm:s.yForm || memoYFormOf(doc.company), yOrg:s.yOrg != null ? s.yOrg : memoYOrgOf(doc.company), yDays:s.yDays || 30,   /* ย. หน่วยงานรัฐ (#59) */
+      inst:!!s.inst, instEnd:s.instEnd || '', calls:s.calls ? JSON.parse(JSON.stringify(s.calls)) : [],                        /* ส่งมอบเป็นงวด (#60) */
       committee:memoSeats(s.committee || pick.committee), officer:s.officer || pick.officer || '', head:s.head || pick.head || '',
       supHead:s.supHead || (s.pNo && s.head) || pick.supHead || '',     /* บันทึกเดิม: หัวหน้ากลุ่มงานคนเดิมลงนาม ขย. ไปแล้ว */
       exec:s.exec || pick.exec || '', director:s.director || pick.director || '',
@@ -3885,6 +3903,11 @@
     if(!memoSet.garuda) w.push('ยังไม่มีตราครุฑ — ลากไฟล์บันทึกข้อความ (.docx) เดิม 1 ไฟล์ มาวางในหน้าโปรแกรม (หน้าไหนก็ได้ หรือที่ช่องนำเข้าในหน้า ข้อมูล)');
     if(!d.planRef) w.push('ยังไม่ได้ใส่หนังสืออ้างอิงแผน');
     if(d.yForm === 'gov' && !d.director) w.push('ยังไม่ได้เลือกผู้อำนวยการ (ลงนามใบสั่งซื้อและหนังสือนำส่งหน่วยงานรัฐ)');
+    if(d.inst){
+      var over = d.lines.filter(function(l){ return instUsed(d, instKey(l)) > (+l.qty || 0); });
+      if(over.length) w.push('สั่งรวมทุกงวดเกินจำนวนที่ขอซื้อ: ' + over.map(function(l){ return l.name; }).join(', '));
+      if(d.yForm === 'gov') w.push('ใบสั่งซื้อแต่ละงวดใช้กับแบบหนังสือสั่งซื้อ (บริษัท) เท่านั้น');
+    }
     return w;
   }
   /* วงเงินแผนคงเหลือ = วงเงินแผน (planfin ปีงบ) − PO_inven รับจากการสั่งซื้อแล้ว (101) ของกองนั้น — พี่โอม 3 พ.ย. 69 (#4)
@@ -3969,6 +3992,63 @@
       'รวม ' + d.lines.length + ' รายการ · วงเงิน ฿' + fmt2(t.total) + ' (ไม่รวมภาษี ฿' + fmt2(t.ex) + ' · VAT ฿' + fmt2(t.vat) + ') · ขย. ข้อ 3 ราคากลางของพัสดุ ฿' + fmt2(t.ref) +
       (w.length ? '<br><b class="pt-up">' + w.map(esc).join(' · ') + '</b>' : '') + (memoState.msg ? shMsgHtml(memoState.msg) : '');
   }
+  /* ขั้นที่ 4 ส่งมอบเป็นงวด (#60): 1 คอลัมน์ต่อ 1 งวด · พิมพ์จำนวนที่สั่งงวดนี้ · "เหลือ" = จำนวนที่ขอซื้อ − ทุกงวด */
+  function instSigners(cur){
+    var list = (memoSet.people || []).filter(function(p){ return p.roles && (p.roles.exec || p.roles.director); });
+    return '<option value="">— เลือก —</option>' + list.map(function(p){ return '<option value="' + esc(p.id) + '"' + (p.id === cur ? ' selected' : '') + '>' + esc(p.name + (p.sign || p.pos ? ' · ' + (p.sign || p.pos) : '')) + '</option>'; }).join('');
+  }
+  /* งวดใหม่: ผู้ลงนามตามงวดก่อน ไม่มีใช้ผู้บริหารที่เสนอความเห็นใน ขย. (ตัวอย่างงวดลงนามโดยรองผู้อำนวยการ) */
+  function instNewCall(d){ var p = d.calls[d.calls.length - 1]; return { qty:{}, date:'', days:5, signer:p ? p.signer : d.exec || d.director || '' }; }
+  function instField(t){
+    var d = memoState.d, c = d.calls[Number(t.getAttribute('data-ci'))], f = t.getAttribute('data-cf'); if(!c) return;
+    c[f] = f === 'days' ? (Number(t.value) || '') : t.value; memoKeep();
+  }
+  function instLeft(d, l){ return Math.round(((+l.qty || 0) - instUsed(d, instKey(l))) * 100) / 100; }
+  function instLeftHtml(d, l){ var v = instLeft(d, l); return v < 0 ? '<b class="pt-up">' + fmt1(v) + '</b>' : fmt1(v); }
+  function instHtml(k, d){
+    var calls = d.calls || [], th = function(s){ return '<th style="text-align:center">' + s + '</th>'; };
+    var row = function(label, cell){ return '<tr><td colspan="2" style="text-align:right">' + label + '</td>' + calls.map(function(c, i){ return '<td>' + cell(c, i) + '</td>'; }).join('') + '<td></td></tr>'; };
+    return '<div class="memo-step">4. ใบสั่งซื้อแต่ละงวด ' + k.y + '.' + esc(instNo(d, 0)) + ', .2 … (ใช้เลข ' + k.k + '. เดิม ไม่ใช้เลขใหม่จากเล่ม · พิมพ์จำนวนที่สั่งงวดนี้ · ' + k.y + '. ใบหลักจำนวนทั้งปี ส่งออกจากปุ่มด้านบน)</div>' +
+      (d.yForm === 'gov' ? '<div class="table-note pt-up">ใบสั่งซื้อแต่ละงวดใช้แบบหนังสือสั่งซื้อ (บริษัท) · ตอนนี้เลือกแบบหน่วยงานรัฐอยู่</div>' : '') +
+      '<div class="table-scroll" data-keep="calls"><table><thead><tr><th>รายการ</th><th>ขอซื้อทั้งปี</th>' +
+        calls.map(function(c, i){ return th('งวด ' + (i + 1) + '<br><small>' + k.y + '.' + esc(instNo(d, i)) + '</small>'); }).join('') + th('เหลือ') + '</tr></thead><tbody>' +
+      d.lines.map(function(l, li){
+        var key = instKey(l);
+        return '<tr><td>' + esc(l.name) + '</td><td class="mono">' + fmt1(+l.qty || 0) + ' ' + esc(l.unit || '') + '</td>' +
+          calls.map(function(c, i){ var v = (c.qty || {})[key]; return '<td><input class="q-in num" inputmode="decimal" style="width:70px" data-cq="' + i + '" data-li="' + li + '" value="' + esc(v == null ? '' : v) + '" aria-label="งวด ' + (i + 1) + ' ' + esc(l.name) + '"></td>'; }).join('') +
+          '<td class="mono" data-left="' + li + '">' + instLeftHtml(d, l) + '</td></tr>';
+      }).join('') +
+      row('วงเงิน (รวม VAT)', function(c, i){ return '<span class="mono" data-ctot="' + i + '">' + fmt2(memoTotalsAuto(instCallD(d, i)).total) + '</span>'; }) +
+      row('วันที่ ' + k.y + '.', function(c, i){ return '<input class="q-in" type="date" data-cf="date" data-ci="' + i + '" value="' + esc(c.date || '') + '">'; }) +
+      row('กำหนดส่ง (วันทำการ)', function(c, i){ return '<input class="q-in" inputmode="numeric" style="width:50px" data-cf="days" data-ci="' + i + '" value="' + esc(c.days || 5) + '">'; }) +
+      row('ผู้ลงนาม (ช่องผู้อำนวยการ)', function(c, i){ return '<select class="search field-select" data-cf="signer" data-ci="' + i + '">' + instSigners(c.signer) + '</select>'; }) +
+      row('', function(c, i){ return '<button type="button" class="btn-solid" data-act="exp-c" data-ci="' + i + '">ส่งออก ' + k.y + '.' + esc(instNo(d, i)) + '</button>' +
+        (c.issued ? '<br><small>ส่งออกแล้ว ' + esc(String(c.issued.at || '').slice(0, 10)) + '</small>' : ''); }) +
+      '</tbody></table></div>' +
+      '<div class="table-tools" style="margin:8px 0 0"><button type="button" class="btn-ghost" data-act="call-add">เพิ่มงวด</button>' +
+        (calls.length ? '<button type="button" class="btn-ghost" data-act="call-del">ลบงวดสุดท้าย</button>' : '') + '</div>';
+  }
+  function instRefresh(box, li, ci){
+    var d = memoState.d, l = d.lines[li], c = box.querySelector('[data-left="' + li + '"]'), tot = box.querySelector('[data-ctot="' + ci + '"]');
+    if(c && l) c.innerHTML = instLeftHtml(d, l);
+    if(tot) tot.textContent = fmt2(memoTotalsAuto(instCallD(d, ci)).total);
+  }
+  function memoSafeName(doc, d){
+    var first = d.lines[0] ? String(d.lines[0].qname || d.lines[0].name || '') : '';
+    return (first.replace(/^[_\s]+/, '').split(/[\s(]/)[0] || String(doc.company || '')).replace(/[\\\/:*?"<>|]/g, '').slice(0, 40);
+  }
+  /* ส่งออกงวด: ไม่จองเลขในข้อมูลกลาง (ใช้เลข ขย. ที่ออกแล้ว) · จดว่าออกเมื่อไร โดยใคร */
+  function memoExportCall(i){
+    var doc = memoDoc(), d = memoState.d, c = d && d.calls && d.calls[i]; if(!doc || !c) return;
+    var k = memoKindOf(doc), x = instCallD(d, i), say = function(m){ memoState.msg = m; var el = document.getElementById('memo-sum'); if(el) el.innerHTML = memoSumHtml(); };
+    if(!x.lines.length){ say('งวดที่ ' + (i + 1) + ' ยังไม่มีจำนวนที่สั่ง'); return; }
+    if(!(d.issued && (d.issued.k || d.issued.y)) && !window.confirm('ยังไม่ได้ส่งออก ' + k.k + '. ' + d.kNo + ' จากโปรแกรม\nใบสั่งซื้องวดใช้เลข ' + k.k + '. นี้ ส่งออกงวดต่อเลยไหม?')) return;
+    var blob, name = 'ใบสั่งซื้อ ' + k.y + x.yNo.replace('/', '-') + ' ' + memoSafeName(doc, d) + '.docx';
+    try{ blob = buildMemoY(doc, x); }catch(err){ say('สร้างไฟล์ไม่สำเร็จ: ' + (err && err.message ? err.message : err)); return; }
+    saveBlob(blob, name);
+    c.issued = { at:new Date().toISOString(), by:SH.by || '' };
+    memoKeep(); renderMemo(); say('ส่งออกแล้ว: ' + name);
+  }
   function renderMemo(){
     var box = document.getElementById('memo-box'), doc = memoDoc(), d = memoState.d;
     box.hidden = !doc;
@@ -4033,6 +4113,9 @@
         '<label class="q-field">หนังสืออ้างอิงแผน (ต่อจาก "ตามหนังสือ' + esc(set.org.hosp) + '") <input class="q-in" data-f="planRef" value="' + esc(d.planRef) + '" style="width:520px" placeholder="เช่น แจ้งร่างแผน… ที่ ว.52/2569 ลงวันที่ 6 ตุลาคม 2569"></label></div>' +
       '<div class="table-tools">' + F(k.k + '. / ' + k.y + '. เลขที่', 'kNo', ' style="width:100px"') + F(k.k + '. วันที่', 'kDate', ' type="date"') +
         '<label class="q-field">แหล่งเงิน (' + k.k + '. ข้อ 4) <select class="search field-select" data-f="fund">' + Object.keys(CR_FUND).map(function(f){ return '<option value="' + f + '"' + (d.fund === f ? ' selected' : '') + '>' + CR_FUND[f] + '</option>'; }).join('') + '</select></label></div>' +
+      '<div class="table-tools"><label class="q-field"><input type="checkbox" data-f="inst"' + (d.inst ? ' checked' : '') + '> ซื้อทั้งปี ส่งมอบเป็นงวด ๆ (ซอยบิล)</label>' +
+        (d.inst ? '<label class="q-field">ส่งมอบภายในวันที่ <input class="q-in" type="date" data-f="instEnd" value="' + esc(instEndOf(d)) + '"></label>' +
+          '<span class="table-note" style="margin:0">' + k.p + '. / ' + k.k + '. ข้อ 5 / ' + k.y + '. ใบหลัก: "' + esc(instText(d)) + '" · ใบสั่งซื้อแต่ละงวดอยู่ขั้นที่ 4</span>' : '') + '</div>' +
       '<div class="table-tools"><label class="q-field">แบบ ' + k.y + '. <select class="search field-select" data-f="yForm">' +
         [['co', 'หนังสือสั่งซื้อ (บริษัท)'], ['gov', 'ใบสั่งซื้อหน่วยงานรัฐ + หนังสือนำส่ง (องค์การเภสัชกรรม / สภากาชาด)']].map(function(o){
           return '<option value="' + o[0] + '"' + (d.yForm === o[0] ? ' selected' : '') + '>' + o[1] + (o[0] === memoYFormOf(doc.company) ? ' (ตามบริษัท)' : '') + '</option>'; }).join('') + '</select></label>' +
@@ -4052,7 +4135,8 @@
         '<button type="button" class="btn-solid" data-act="exp-p">ส่งออก ' + k.p + '. (.docx)</button>' +
         '<button type="button" class="btn-solid" data-act="exp-k">ส่งออก ' + k.k + '. (.docx)</button>' +
         '<button type="button" class="btn-solid" data-act="exp-y">ส่งออก ' + k.y + '. ' + (d.yForm === 'gov' ? 'ใบสั่งซื้อ + หนังสือนำส่ง' : 'หนังสือสั่งซื้อ') + ' (.docx)</button>' +
-        '<button type="button" class="btn-ghost" data-act="reset-lines">ดึงรายการจากใบเสนอราคาใหม่</button></div>';
+        '<button type="button" class="btn-ghost" data-act="reset-lines">ดึงรายการจากใบเสนอราคาใหม่</button></div>' +
+      (d.inst ? instHtml(k, d) : '');
     Array.prototype.forEach.call(box.querySelectorAll("[data-keep]"), function(el){ var v = keep[el.getAttribute("data-keep")]; if(v){ el.scrollLeft = v[0]; el.scrollTop = v[1]; } });
   }
   function memoExport(which){
@@ -4071,8 +4155,7 @@
   function memoExportNow(which, doc, d){
     if(memoState.no !== qKey(doc) || memoState.d !== d) return;   /* ปิด / เปลี่ยนใบระหว่างรอจองเลข */
     doc = memoDoc() || doc;   /* ดึงข้อมูลกลางระหว่างรอ = ใบเป็นออบเจกต์ใหม่ */
-    var k = memoKindOf(doc), blob, name, first = d.lines[0] ? String(d.lines[0].qname || d.lines[0].name || '') : '';
-    var safe = (first.replace(/^[_\s]+/, '').split(/[\s(]/)[0] || String(doc.company || '')).replace(/[\\\/:*?"<>|]/g, '').slice(0, 40);
+    var k = memoKindOf(doc), blob, name, safe = memoSafeName(doc, d);
     try{
       if(which === 'p'){ blob = buildMemoP(doc, d); name = k.p + d.pNo.replace('/', '-') + ' ' + safe + '.docx'; memoBump(k.p, d.pNo); }
       else if(which === 'k'){ blob = buildMemoK(doc, d); name = k.k + d.kNo.replace('/', '-') + ' ' + safe + '.docx'; memoBump(k.k, d.kNo); }
@@ -4094,6 +4177,15 @@
     var box = document.getElementById('memo-box');
     box.addEventListener('input', function(e){
       var t = e.target, d = memoState.d; if(!d) return;
+      if(t.type === 'checkbox' && t.hasAttribute('data-f')) return;   /* ติ๊กส่งมอบเป็นงวด: จัดการตอน change */
+      if(t.hasAttribute('data-cq')){   /* จำนวนของงวด (#60) */
+        var ci = Number(t.getAttribute('data-cq')), li = Number(t.getAttribute('data-li')), c = d.calls[ci], key = instKey(d.lines[li]);
+        c.qty = c.qty || {};
+        if(t.value.trim() === '') delete c.qty[key]; else c.qty[key] = num(t.value);
+        instRefresh(box, li, ci); memoKeep(); document.getElementById('memo-sum').innerHTML = memoSumHtml();
+        return;
+      }
+      if(t.hasAttribute('data-cf')){ instField(t); return; }
       if(t.hasAttribute('data-f')){
         d[t.getAttribute('data-f')] = /^(days|yDays)$/.test(t.getAttribute('data-f')) ? (Number(t.value) || '') : t.value;
         if(d.auto && t.getAttribute('data-f') === 'pNo') d.auto.p = false;   /* พิมพ์เลขเอง = ไม่เติมใหม่ */
@@ -4135,6 +4227,9 @@
       } else if(t.hasAttribute('data-p')){ renderMemo(); }
       else if(t.getAttribute('data-f') === 'layout'){ d.layout = t.value; memoKeep(); renderMemo(); }
       else if(t.getAttribute('data-f') === 'yForm'){ d.yForm = t.value; memoKeep(); renderMemo(); }
+      else if(t.getAttribute('data-f') === 'inst'){ d.inst = t.checked; if(d.inst && !d.calls.length) d.calls.push(instNewCall(d)); memoKeep(); renderMemo(); }
+      else if(t.getAttribute('data-f') === 'instEnd'){ memoKeep(); renderMemo(); }
+      else if(t.hasAttribute('data-cf')) instField(t);
       else if(t.hasAttribute('data-amt') && d.amt){   /* ออกจากช่อง: จัดรูปตัวเลข 217532.71 → 217,532.71 */
         var av = memoAmtVal(d.amt[t.getAttribute('data-amt')]);
         if(av !== null){ d.amt[t.getAttribute('data-amt')] = fmt2(av); memoKeep(); memoAmtRefresh(true); }
@@ -4155,6 +4250,12 @@
       }
       else if(act === 'amt-reset'){ memoState.d.amt = null; memoKeep(); memoAmtRefresh(true); document.getElementById('memo-sum').innerHTML = memoSumHtml(); }
       else if(act === 'reset-lines'){ var doc = memoDoc(); if(doc){ memoState.d.lines = memoLinesFrom(doc); memoKeep(); renderMemo(); } }
+      else if(act === 'exp-c') memoExportCall(Number(b.getAttribute('data-ci')));
+      else if(act === 'call-add'){ memoState.d.calls.push(instNewCall(memoState.d)); memoKeep(); renderMemo(); }
+      else if(act === 'call-del'){
+        var cs = memoState.d.calls, last = cs[cs.length - 1];
+        if(last && (!last.issued || window.confirm('งวดที่ ' + cs.length + ' ส่งออกไปแล้ว ลบออกจากโปรแกรมเลยไหม?'))){ cs.pop(); memoKeep(); renderMemo(); }
+      }
       else if(/^exp-/.test(act)) memoExport(act.slice(4));
     });
     document.getElementById('quote-memo').addEventListener('click', function(){

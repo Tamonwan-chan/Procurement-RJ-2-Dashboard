@@ -173,6 +173,18 @@ h.load({ inside:true }).then(function(p){
   GOV.form = ['องค์การเภสัชกรรม', 'ศูนย์บริการโลหิตแห่งชาติ สภากาชาดไทย', 'บริษัท ทดสอบ จำกัด'].map(I.get('memoYFormOf'));
   GOV.org = ['องค์การเภสัชกรรม', 'สภากาชาดไทย', 'ศูนย์บริการโลหิตแห่งชาติ สภากาชาดไทย'].map(I.get('memoYOrgOf'));
 
+  /* installment purchase (#60): ภย. / ขย. / main ย. say "ส่งมอบเป็นงวด ๆ" by the fiscal-year end; batch orders ย.<ขย. no>.1, .2 carry their own quantities */
+  var INST = {}, instD = memoData('other'), instDoc = { no:'W012-70', series:'W', company:'บริษัท ทดสอบ จำกัด', lines:[] };
+  instD.inst = true; instD.amt = { base:'stale', total:'1.00' };   /* a typed main-order total must not leak into a batch */
+  instD.calls = [{ qty:{ T0001:4, T0003:10 }, date:'2026-12-02', days:5, signer:'h' }, { qty:{ T0002:20, T0001:6 }, days:7 }];
+  INST.end = I.get('instEndOf')(instD); INST.noSlash = I.get('instNo')({ kNo:'0005' }, 1);
+  INST.c1 = I.get('instCallD')(instD, 0); INST.c2 = I.get('instCallD')(instD, 1);
+  INST.left = instD.lines.map(function(l){ return I.get('instLeft')(instD, l); });
+  [['P', 'buildMemoP', instD], ['K', 'buildMemoK', instD], ['Y', 'buildMemoY', instD], ['C1', 'buildMemoY', INST.c1], ['C2', 'buildMemoY', INST.c2]].forEach(function(x){
+    jobs.push(Promise.resolve().then(function(){ return blobBytes(w, I.get(x[1])(instDoc, x[2])); })
+      .then(function(buf){ INST[x[0]] = unzip(buf); }, function(e){ INST[x[0]] = { err:e }; }));
+  });
+
   /* totals typed on the screen (question 48): an ex-VAT typed, VAT follows; a stale entry (items changed) falls back to the calculated values */
   var amtD = memoData('dksh'), amtAuto = I.get('memoTotalsAuto')(amtD), AMT = {};
   amtD.amt = { base:I.get('memoAmtBase')(amtAuto), ex:'20,561.00' };
@@ -230,6 +242,7 @@ h.load({ inside:true }).then(function(p){
         ok(/^\n\nลงชื่อ\.+\n\(นายผู้อำนวยการ {3}ทดสอบ\)/.test(dirCell), 'director: two blank lines before ลงชื่อ');
         ok(/^\n\n\nลงชื่อ\.+ ผู้รับใบสั่งซื้อ/.test(d.tables[1].rows[1].cells[1].text), 'seller signature block');
         ok(!r.files['word/media/garuda.png'], 'no Garuda on ย.');
+        ok(!!find(P, /ภายใน 5 วันทำการ โดยนับถัดจากวันที่ผู้ขายได้รับหนังสือสั่งซื้อนี้ ดังรายการต่อไปนี้$/), 'normal delivery: 5 working days');
       }
       if(r.m === 'R'){
         checkHead(P, 'รย.0007/2569', /วันที่ {7}16 {3}พฤศจิกายน {3}2569\t/);
@@ -303,6 +316,43 @@ h.load({ inside:true }).then(function(p){
       ok(!!find(P, /^โทร\. /), 'footer phone line');
     });
 
+    /* installment purchase (#60) */
+    scope = 'installment';
+    var INST_TXT = 'โดยกำหนดส่งมอบภายในวันที่ 30 กันยายน 2570 ส่งมอบเป็นงวด ๆ ตามความต้องการของโรงพยาบาล และเบิกจ่ายตามจริง';
+    eq(INST.end, '2027-09-30', 'deadline defaults to the fiscal-year end of the ขย. date');
+    eq(INST.noSlash, '0005.2', 'batch number without a year part');
+    eq(INST.left.join(), '0,0,20,40', 'left after both batches (10−4−6, 20−20, 30−10, 40)');
+    ok(INST.c1.lines.length === 2 && INST.c1.yNo === '0005.1/2570' && INST.c1.director === 'h' && INST.c1.amt === null, 'batch 1: its items, number, signer; no typed total');
+    ['P', 'K', 'Y', 'C1', 'C2'].forEach(function(key){
+      scope = 'installment ' + key;
+      var f = INST[key]; if(!f || f.err){ ok(false, 'build threw: ' + (f && f.err && (f.err.stack || f.err))); return; }
+      var d = parse(w, f), P = d.paras, all = P.map(function(p){ return p.text; }).join('\n');
+      if(key === 'P') ok(!!find(P, new RegExp('^รายละเอียดตามเอกสารที่แนบมา ' + INST_TXT + ' ทั้งนี้ขอเสนอแต่งตั้งคณะกรรมการ ดังต่อไปนี้$')), 'ภย.: delivery in batches by 30 Sep like ภย.0020');
+      if(key === 'K'){
+        ok(!!find(P, new RegExp('^5\\. กำหนดเวลา ' + INST_TXT + '$')), 'ขย. item 5 like ขย.0173');
+        ok(!/วันทำการ โดยนับถัดจาก/.test(all), 'no "working days" deadline left in ขย.');
+      }
+      if(key === 'Y'){
+        eq((find(P, /^เลขที่  /) || {}).text, 'เลขที่  ย.0005/2570', 'main order keeps the ขย. number');
+        ok(!!find(P, new RegExp('^จำนวน 4 รายการ จึงให้ผู้ขายส่งของ ณ \\S+ \\S.* ' + INST_TXT + ' ดังรายการต่อไปนี้$')), 'main order: whole-year quantities, delivery in batches');
+        ok(d.tables[0].rows.some(function(r){ return r.cells.map(function(c){ return c.text; }).join('|') === 'รวมจำนวนเงินทั้งสิ้น|' + WANT_TOTAL; }), 'main order total = whole year');
+      }
+      if(key === 'C1' || key === 'C2'){
+        var one = key === 'C1', rowsT = d.tables[0].rows.map(function(r){ return r.cells.map(function(c){ return c.text; }).join('|'); });
+        eq((find(P, /^เลขที่  /) || {}).text, 'เลขที่  ย.0005.' + (one ? 1 : 2) + '/2570', 'batch number ย.<ขย. no>.' + (one ? 1 : 2));
+        if(one) ok(!!find(P, /^วันที่  2 ธันวาคม 2569$/), 'batch date');
+        ok(!!find(P, new RegExp('^จำนวน 2 รายการ .* ภายใน ' + (one ? 5 : 7) + ' วันทำการ โดยนับถัดจากวันที่ผู้ขายได้รับหนังสือสั่งซื้อนี้ ดังรายการต่อไปนี้$')), 'batch: its own item count, normal working-day deadline');
+        ok(all.indexOf('ส่งมอบเป็นงวด') < 0, 'batch does not repeat the whole-year wording');
+        var items = d.tables[0].rows.slice(1).filter(function(r){ return /^\d+\.$/.test(r.cells[0].text); });
+        eq(items.map(function(r){ return r.cells[1].text + ':' + r.cells[5].text.split('\n')[0]; }).join(),
+          one ? 'TEST ITEM 1:4 ชิ้น,TEST ITEM 3:10 ชิ้น' : 'TEST ITEM 1:6 ชิ้น,TEST ITEM 2:20 ชิ้น', 'batch items and quantities in the main-order order');
+        ok(rowsT.indexOf('รวมจำนวนเงินทั้งสิ้น|' + (one ? '3,080.00' : '5,720.00')) >= 0, 'batch total from its own quantities');
+        var ref = find(P, /^ตามบันทึกเลขที่  /); ok(ref && ref.text.indexOf('ขย.0005/2570') > 0, 'batch refers to the same ขย.');
+        var dirCell = d.tables[1].rows[1].cells[0].text;
+        ok(one ? /\(นางสาวหัวหน้า/.test(dirCell) : /\(\.+\)\nผู้อำนวยการ/.test(dirCell), one ? 'batch signer picked for the batch' : 'no signer picked: blank name');
+      }
+    });
+
     /* "ใบที่ส่งออกแล้ว" search by memo number with the book name (#56, 25 Nov 2026) */
     scope = 'history search';
     I.set('quoteHist', { slot:'_quotes', next:{}, docs:[
@@ -332,6 +382,29 @@ h.load({ inside:true }).then(function(p){
     sel.value = 'co'; sel.dispatchEvent(new w.Event('change', { bubbles:true }));
     ok(!!mb.querySelector('[data-f="bill"]') && !mb.querySelector('[data-f="yOrg"]'), 'switched to the company form');
     eq(I.get('qFind')('W096-70').memo.yForm, 'co', 'choice kept with the quote');
+
+    /* memo screen (#60): tick "ส่งมอบเป็นงวด", type a batch, the left column and the batch total follow, over-ordering warns */
+    scope = 'memo screen installment';
+    I.get('quoteHist').docs.push({ no:'W097-70', series:'W', company:'บริษัท ทดสอบ จำกัด', date:'2026-12-01', lines:[{ id:'X5', name:'DRUG E', qty:100, price:10 }] });
+    I.get('memoOpen')('W097-70');
+    function fire(el, type){ el.dispatchEvent(new w.Event(type, { bubbles:true })); }
+    ok(!mb.querySelector('[data-cq]') && !mb.querySelector('[data-f="instEnd"]'), 'off by default: no batch table');
+    var cb = mb.querySelector('[data-f="inst"]'); cb.checked = true; fire(cb, 'change');
+    var md = I.get('memoState').d, all1 = md.lines[0].qty;
+    ok(md.inst && md.calls.length === 1, 'ticking adds the first batch');
+    ok(mb.querySelector('[data-f="instEnd"]').value === '2027-09-30' || /-09-30$/.test(mb.querySelector('[data-f="instEnd"]').value), 'deadline field shows 30 Sep');
+    var q0 = mb.querySelector('[data-cq="0"][data-li="0"]'); q0.value = '30'; fire(q0, 'input');
+    eq(I.get('qFind')('W097-70').memo.calls[0].qty.X5, 30, 'batch quantity kept with the quote');
+    ok(mb.querySelector('[data-left="0"]').textContent.indexOf(String(all1 - 30)) === 0, 'left = whole year − batch');
+    eq(mb.querySelector('[data-ctot="0"]').textContent, '300.00', 'batch total');
+    mb.querySelector('[data-act="call-add"]').click();
+    var q1 = mb.querySelector('[data-cq="1"][data-li="0"]'); ok(!!q1 && /ย\.\S+\.2\//.test(mb.querySelector('[data-act="exp-c"][data-ci="1"]').textContent), 'second batch column, numbered .2');
+    q1.value = String(all1); fire(q1, 'input');
+    ok(/สั่งรวมทุกงวดเกินจำนวนที่ขอซื้อ/.test(p.document.getElementById('memo-sum').textContent), 'over-ordering warns');
+    mb.querySelector('[data-act="call-del"]').click();
+    eq(I.get('memoState').d.calls.length, 1, 'last batch removed');
+    cb = mb.querySelector('[data-f="inst"]'); cb.checked = false; fire(cb, 'change');
+    ok(!mb.querySelector('[data-cq]') && I.get('qFind')('W097-70').memo.calls.length === 1, 'unticking hides the table, batches kept');
 
     scope = 'page';
     ok(!p.errors.length, 'no script errors' + (p.errors.length ? ': ' + p.errors.join(' | ') : ''));
