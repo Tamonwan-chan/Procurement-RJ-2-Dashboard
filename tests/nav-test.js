@@ -36,7 +36,7 @@ const ok = (c, m) => { console.log((c ? '  ✓ ' : '  ✗ ') + m); if(c) passes+
   const PAGES = { 'quote-W':'quote-box', 'quote-WM':'quote-box', 'quote-WC':'quote-box', 'memo-p':'memo-pick', ry:'ry-box', cr:'ry-box',
     rate:'filters,rate-panel', item:'filters,item-panel', rep:'filters,rep-panel', kpi:'filters,kpi-panel', top10:'filters,kpi-row,top10-panel',
     edned:'filters,kpi-row,edned-panel', value:'filters,kpi-row,value-panel', gpu:'filters,gpu-panel', plantop:'filters,plantop-panel',
-    po:'filters,po-panel', disp:'filters,disp-panel', 'import':'dropzone,importnote,filestatus' };
+    po:'filters,po-panel', disp:'filters,disp-panel', 'import':'dropzone,importnote,filestatus', find:'find-panel' };
   const errBefore = page.errors.length;
   Object.keys(PAGES).forEach(k => { click(k); const got = onIds().join(); ok(got === PAGES[k], k + ' → shows only ' + got); });
   ok(page.errors.length === errBefore, 'no script errors while switching pages');

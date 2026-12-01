@@ -406,6 +406,41 @@ h.load({ inside:true }).then(function(p){
     cb = mb.querySelector('[data-f="inst"]'); cb.checked = false; fire(cb, 'change');
     ok(!mb.querySelector('[data-cq]') && I.get('qFind')('W097-70').memo.calls.length === 1, 'unticking hides the table, batches kept');
 
+    /* ค้นหาเอกสาร (พี่โอม 1 ธ.ค. 69 · ข้อ 2.56): one row per item, memo numbers, batches, รย., read-only */
+    scope = 'document search';
+    I.get('memoSet').ry = { 'PN-1':{ no:'PN-1', kind:'drug', rNo:'1400/2569', kNo:'ขย.0054/2570', company:'บริษัท เบอร์ลิน' } };
+    I.set('quoteHist', { slot:'_quotes', next:{}, docs:[
+      { no:'W313-69', series:'W', company:'บริษัท เบอร์ลิน', date:'2026-01-10', lines:[{ id:'A5', name:'AMLOPINE 5', qty:190, price:300 }, { id:'A10', name:'AMLOPINE 10', qty:100, price:600 }],
+        memo:{ kind:'drug', pNo:'0020/2569', kNo:'0054/2570', auto:{ p:false, k:false }, issued:{ p:{ no:'0020/2569' }, k:{ no:'0054/2570' } },
+          lines:[{ id:'A10', qname:'AMLOPINE 10', name:'AMLODIPINE 10 MG (AMLOPINE)', qty:100, price:600 }, { id:'A5', qname:'AMLOPINE 5', name:'AMLODIPINE 5 MG (AMLOPINE)', qty:180, price:300 }],
+          inst:true, calls:[{ qty:{ A5:40, A10:20 }, issued:{ at:'x' } }, { qty:{ A5:10 } }] } },
+      { no:'WM010-70', series:'WM', company:'บริษัท บี', date:'2026-11-21', lines:[{ id:'G1', name:'GLOVE', qty:5, price:100 }], memo:{ kind:'non', pNo:'0040/2569', kNo:'0012/2570', auto:{ p:false, k:true } } } ] });
+    I.get('quoteHistFill')();
+    p.document.querySelector('#side-nav [data-go="find"]').click();
+    var fq = p.document.getElementById('find-q'), ft = p.document.getElementById('find-table');
+    function fs(s){ fq.value = s; fire(fq, 'input'); return [].map.call(ft.querySelectorAll('tr'), function(tr){ return [].map.call(tr.cells, function(c){ return c.textContent; }); }); }
+    var all = fs('');
+    eq(all.length, 3, 'one row per item in every quote');
+    eq(all[0][0].indexOf('WM010-70'), 0, 'newest quote first');
+    ok(/^ทั้งหมด 3 รายการ ใน 2 ใบ/.test(p.document.getElementById('find-count').textContent), 'count of items and quotes');
+    ['ภย.0020', 'ภย0020', 'ขย.0054', 'ย.0054', 'รย.1400', 'W313', 'amlopine', 'เบอร์ลิน'].forEach(function(s){ eq(fs(s).length, 2, s + ' finds both items of W313-69'); });
+    eq(fs('glove ภว').length, 1, 'two words, both match');
+    ok(/ไม่พบเอกสาร/.test(fs('glove ขย')[0][0]), 'two words must both match');
+    var r = fs('a5');
+    eq(r.length, 1, 'hospcode finds one item');
+    eq(r[0][0].indexOf('W313-69'), 0, 'first row of a document shows its quote number');
+    eq(r[0][1], 'ภย.0020/2569', 'ภย. number');
+    ok(r[0][2].indexOf('ขย.0054/2570') === 0 && r[0][2].indexOf('ย.0054/2570', 3) > 0, 'ขย. and ย. (same number)');
+    eq(r[0][3], 'รย.1400/2569', 'รย. that cites this ขย.');
+    ok(r[0][0].indexOf('บริษัท เบอร์ลิน') > 0, 'company under the quote number');
+    ok(r[0][4].indexOf('A5') > 0 && r[0][4].indexOf('AMLODIPINE 5 MG (AMLOPINE)') > 0, 'generic name from the memo');
+    ok(r[0][4].indexOf('งวด ย.0054.1/2570 · 40') > 0 && r[0][4].indexOf('ย.0054.2/2570 · 10 (ยังไม่ส่งออก)') > 0, 'installment batches with quantity, unexported marked');
+    ok(/^180 /.test(r[0][6]) && r[0][8] === '54,000.00', 'quantity from the memo (edited), amount = qty × price');
+    ok(/ไม่พบเอกสาร/.test(fs('ขว.0012')[0][0]), 'number filled in by the program, not exported: not matched');
+    eq(fs('ภว.0040')[0][1], 'ภว.0040/2569', 'ภว. typed by hand');
+    ok(/ไม่พบเอกสาร/.test(fs('zzzz')[0][0]), 'nothing found says so');
+    ok(!p.document.getElementById('find-panel').querySelector('button'), 'read-only: no buttons on the page');
+
     scope = 'page';
     ok(!p.errors.length, 'no script errors' + (p.errors.length ? ': ' + p.errors.join(' | ') : ''));
     console.log((fails ? 'FAILED ' + fails + ' of ' : 'passed all ') + (passes + fails) + ' checks on ' + Object.keys(GOT).length + ' documents');

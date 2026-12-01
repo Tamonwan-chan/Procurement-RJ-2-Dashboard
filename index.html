@@ -407,6 +407,13 @@
   .si.on button.on{ text-decoration:underline; font-weight:600; }
   .si.on button:hover{ color:inherit; }
   .side .si.soon{ color:var(--ink-faint); font-style:italic; cursor:default; }
+  .side .si.find-go{ padding:3px 8px; margin:2px 0 6px; border:1px solid var(--border); color:var(--ink); font-weight:600; }
+  #find-table td{ vertical-align:top; white-space:normal; padding:7px 8px; }
+  #find-table td.mono{ white-space:nowrap; }
+  #find-panel thead th{ padding:9px 8px; }
+  #find-table td:nth-child(5){ min-width:180px; }
+  #find-table tr.find-doc td{ border-top:2px solid var(--border); }
+  #find-table .find-sub{ display:block; color:var(--ink-faint); font-size:12px; }
   .si.soon::after{ content:" (รอทำ)"; font-size:12px; }
   .side button:focus-visible{ outline:2px solid var(--accent); outline-offset:1px; }
   .side-toggle{ display:none; position:fixed; left:12px; bottom:12px; z-index:40; font:inherit; font-size:14px; font-weight:600; padding:7px 14px; border-radius:20px;
@@ -439,6 +446,8 @@
 <div class="layout">
 <nav class="side" id="side-nav" aria-label="เมนูหลัก">
   <button type="button" class="side-brand" data-go="top" id="side-brand"></button>
+  <!-- ค้นหาเอกสาร (พี่โอม 1 ธ.ค. 69 · ข้อ 2.56): ดูว่าเลขไหนเป็นยาอะไร ไม่สร้างไฟล์ -->
+  <button type="button" class="si find-go" data-go="find" title="ค้นเลข W / ภย. / ขย. / ย. / รย. ชื่อยา บริษัท ผู้ผลิต">⌕ ค้นหาเอกสาร</button>
   <div class="sg"><div class="sg-t"><i aria-hidden="true">W</i>ใบเสนอราคา</div>
     <button type="button" class="si" data-go="quote-W">W ยา</button>
     <button type="button" class="si" data-go="quote-WM">WM เวชภัณฑ์มิใช่ยา / วัสดุ</button>
@@ -726,6 +735,19 @@
   <div class="quote-box" id="memo-pick" data-view="memo"><div class="rd-name">ออกบันทึก ภย. / ภว. → ขย. / ขว. → ย. / ยว. (Word)</div><div class="table-note" style="margin:2px 0 0">เลือกใบเสนอราคาที่ส่งออกแล้ว (พิมพ์ W… / ภย.… / ขย.… / บริษัท / ชื่อยา) แล้วกด ออกบันทึก ภย. / ขย. / ย.</div><div id="memo-pick-slot"></div></div>
   <div class="quote-box" id="memo-box" data-view="memo" hidden></div>
   <div class="quote-box" id="ry-box" data-view="ry" hidden></div>
+<section class="panel" id="find-panel" data-view="find">
+  <header>
+    <h2>ค้นหาเอกสาร</h2>
+    <span class="hint">ใบเสนอราคา W / WM / WC · ภย. / ภว. · ขย. / ขว. · ย. / ยว. · รย. / รยว.</span>
+  </header>
+  <p class="desc">ดูว่าเอกสารเลขไหนเป็นยาอะไร บริษัท ผู้ผลิต จำนวน ราคา · ดูอย่างเดียว ไม่สร้างไฟล์ · มีเฉพาะใบที่ออกจากโปรแกรมหรือลากไฟล์ใบเสนอราคาเข้ามา · พิมพ์หลายคำเว้นวรรค = ต้องตรงทุกคำ (เช่น <b>amlo berlin</b>)</p>
+  <div class="table-tools"><input class="search" id="find-q" type="search" style="flex:1 1 640px;max-width:100%" placeholder="พิมพ์ W097 / ภย.0020 / ขย.0054 / ย.0054 / รย.1392 / ชื่อยา / บริษัท / ผู้ผลิต / hospcode" aria-label="ค้นหาเอกสาร"></div>
+  <div class="table-scroll" style="max-height:600px">
+    <table><thead><tr><th>ใบเสนอราคา<br><small>วันที่ · บริษัท</small></th><th>ภย. / ภว.</th><th>ขย. / ย.<br><small>ขว. / ยว.</small></th><th>รย. / รยว.</th><th>รายการ<br><small>hospcode · ชื่อในบันทึก · งวด</small></th><th>ผู้ผลิต</th><th class="mono">จำนวน</th><th class="mono">ราคาต่อหน่วย<br><small>รวม VAT</small></th><th class="mono">วงเงิน (บาท)</th></tr></thead>
+    <tbody id="find-table"></tbody></table>
+  </div>
+  <div class="table-note" id="find-count"></div>
+</section>
 
 <section class="panel" id="po-panel" data-view="po">
   <header>
@@ -868,7 +890,7 @@
 
   /* VERSION: รุ่นที่ขึ้นหน้าจริง แสดงใต้ชื่อโปรแกรมและท้ายหน้า
      แก้ทุกครั้งที่ติด tag ออกรุ่นใหม่บน master (เช่น v2.0.1) ให้ตรงกับ tag */
-  var APP_VERSION = { tag:'v3.0-beta.13', date:'1 ธ.ค. 2569' };
+  var APP_VERSION = { tag:'v3.0-beta.14', date:'1 ธ.ค. 2569' };
 
   /* CREDIT: ห้ามลบหรือแก้ไข */
   var CREDIT = {
@@ -5144,7 +5166,65 @@
     quoteHistIdx = null; quoteCombos.forEach(function(c){ c.sync(); });
     document.getElementById('quote-reopen').disabled = !histOpts.length;
     document.getElementById('quote-delete').disabled = !docs.length;
+    var fp = document.getElementById('find-panel'); if(fp && fp.classList.contains('view-on')) findRender();   /* หน้าค้นหาเอกสารเปิดอยู่: ตามประวัติที่เปลี่ยน */
   }
+  /* ---- ค้นหาเอกสาร (พี่โอม 1 ธ.ค. 69 ขอด่วน · ข้อ 2.56): ดูอย่างเดียว ไม่สร้างไฟล์ ----
+     1 แถว = 1 รายการในใบเสนอราคา W / WM / WC พร้อมเลข ภย. / ขย. / ย. (และใบงวดซอยบิล) / รย. ที่ออกจากใบนั้น บริษัท ผู้ผลิต จำนวน ราคา
+     เลขบันทึกนับเหมือนช่อง "ใบที่ส่งออกแล้ว" (quoteMemoNos: ส่งออกแล้ว หรือพิมพ์เอง · เลขที่โปรแกรมเติมให้แต่ยังไม่ส่งออกไม่นับ) · ย. = เลข ขย.
+     จำนวน = ตามบันทึก (แก้ในหน้าบันทึกได้) ถ้ามี ไม่งั้นตามใบเสนอราคา · รย. จับจากเลข ขย. ที่กรอกในหน้า รย. · ผู้ผลิตจาก DrugCatNow ตาม hospcode (ยังไม่ลากไฟล์ = ว่าง)
+     "เลขที่หายไป" รอคำตอบข้อ 75 */
+  var FIND_MAX = 300;
+  function findNorm(s){ return String(s == null ? '' : s).toLowerCase().replace(/\./g, ''); }
+  function findNoKey(s){ return String(s || '').replace(/\s+/g, '').replace(/^[^\d]*/, ''); }   /* "ขย.0054/2570" → "0054/2570" */
+  function findRows(){
+    var byId = {}, ryBy = {}, rows = [];
+    state.items.forEach(function(it){ byId[it.hospcode] = it; });
+    Object.keys(memoSet && memoSet.ry || {}).forEach(function(no){
+      var r = memoSet.ry[no], k = ryKind(r), kn = findNoKey(r.kNo); if(!kn || !String(r.rNo || '').trim()) return;
+      (ryBy[k.k + kn] = ryBy[k.k + kn] || []).push(k.r + '.' + String(r.rNo).trim());
+    });
+    var docs = (quoteHist && quoteHist.docs || []).slice().sort(function(a, b){ return String(b.date || '') < String(a.date || '') ? -1 : String(b.date || '') > String(a.date || '') ? 1 : String(b.no) < String(a.no) ? -1 : 1; });
+    docs.forEach(function(d){
+      var m = d.memo, k = MEMO_KIND[(m && m.kind) || memoKindRule(d)] || MEMO_KIND.drug, nos = quoteMemoNos(d);
+      function of(pre){ return nos.filter(function(x){ return x.indexOf(pre + '.') === 0; })[0] || ''; }
+      var p = of(k.p), kk = of(k.k), kn = kk ? kk.slice(k.k.length + 1) : '';
+      var ry = kn ? ryBy[k.k + findNoKey(kn)] || [] : [], calls = m && m.inst && m.calls || [], ml = m && m.lines || [];
+      (d.lines || []).forEach(function(l, i){
+        var key = String(l.id || l.name || ''), it = byId[l.id] || {};
+        var x = ml.filter(function(v){ return String(v.id || v.qname || v.name || '') === key || (!v.id && v.qname === l.name); })[0];
+        var qty = x && x.qty !== '' && x.qty != null ? +x.qty : +l.qty || 0, price = x && x.price !== '' && x.price != null ? +x.price : +l.price || 0;
+        var cs = calls.map(function(c, ci){ var n = +((c.qty || {})[key]) || 0; return n > 0 ? k.y + '.' + (kn ? instNo({ kNo:kn }, ci) : '(' + (ci + 1) + ')') + ' · ' + fmt1(n) + (c.issued ? '' : ' (ยังไม่ส่งออก)') : ''; }).filter(Boolean);
+        var r = { key:qKey(d), first:i === 0, w:d.no + (d.dup ? ' · ' + d.dup : ''), date:d.date, p:p, k:kk, y:kn ? k.y + '.' + kn : '', calls:cs, ry:ry,
+          company:d.company || '', id:l.id || '', name:l.name || '', generic:x && x.name !== l.name ? x.name : '', mfr:it.manufact || '',
+          qty:qty, unit:l.unitP || 'กล่อง', price:price, amt:Math.round(qty * price * 100) / 100 };
+        r.hay = findNorm([r.w, d.series, d.date, isoShortTh(d.date), p, kk, r.y, cs.join(' '), ry.join(' '), r.company, companyHint(r.company), r.id, r.name, r.generic, r.mfr].join(' ').replace(/\s+/g, ' ')) + ' ' + findNorm([p, kk, r.y, ry.join(' ')].join(' ').replace(/\s+/g, ''));
+        rows.push(r);
+      });
+    });
+    return rows;
+  }
+  function findRender(){
+    var tb = document.getElementById('find-table'); if(!tb) return;
+    var toks = findNorm(document.getElementById('find-q').value).trim().split(/\s+/).filter(Boolean);
+    var rows = findRows(), hit = rows.filter(function(r){ return toks.every(function(t){ return r.hay.indexOf(t) >= 0; }); });
+    var docs = {}; hit.forEach(function(r){ docs[r.key] = 1; });
+    var shown = hit.slice(0, FIND_MAX), last = null;
+    tb.innerHTML = shown.map(function(r){
+      var top = r.key !== last; last = r.key;
+      var docCells = top ? '<td><b>' + esc(r.w) + '</b><span class="find-sub">' + esc(isoShortTh(r.date)) + '</span><span class="find-sub">' + esc(r.company) + '</span></td><td>' + esc(r.p) + '</td>' +
+        '<td>' + esc(r.k) + (r.y ? '<span class="find-sub">' + esc(r.y) + '</span>' : '') + '</td>' : '<td></td><td></td><td></td>';
+      return '<tr' + (top ? ' class="find-doc"' : '') + '>' + docCells +
+        '<td>' + (top ? esc(r.ry.join(' · ')) : '') + '</td>' +
+        '<td>' + esc(r.name) + (r.id ? '<span class="find-sub">' + esc(r.id) + '</span>' : '') + (r.generic ? '<span class="find-sub">' + esc(r.generic) + '</span>' : '') +
+          r.calls.map(function(c){ return '<span class="find-sub">งวด ' + esc(c) + '</span>'; }).join('') + '</td>' +
+        '<td>' + esc(r.mfr) + '</td><td class="mono">' + fmt1(r.qty) + ' ' + esc(r.unit) + '</td><td class="mono">' + (r.price ? fmt2(r.price) : '') + '</td><td class="mono">' + (r.amt ? fmt2(r.amt) : '') + '</td></tr>';
+    }).join('') || '<tr><td colspan="9">' + (rows.length ? 'ไม่พบเอกสารที่ตรงกับคำค้น' : 'ยังไม่มีใบเสนอราคาในประวัติ') + '</td></tr>';
+    var n = Object.keys(docs).length;
+    document.getElementById('find-count').textContent = (toks.length ? 'พบ ' : 'ทั้งหมด ') + hit.length + ' รายการ ใน ' + n + ' ใบ' +
+      (hit.length > shown.length ? ' · แสดง ' + FIND_MAX + ' รายการแรก (ใหม่สุดก่อน) พิมพ์คำค้นเพิ่มให้แคบลง' : '') +
+      (rows.length && !state.items.length ? ' · ยังไม่ได้ลากไฟล์ HIS ช่องผู้ผลิตจึงว่าง' : '');
+  }
+  document.getElementById('find-q').addEventListener('input', findRender);
   var quoteCombos = [searchableSelect('quote-company', companyHint), searchableSelect('quote-mfr'), searchableSelect('quote-hist', quoteHistHint)];
   document.getElementById('quote-hist').parentNode.classList.add('combo-wide');
   document.getElementById('quote-hist').parentNode.querySelector('input').placeholder = 'พิมพ์ W… / ภย.… / ขย.… / บริษัท / ชื่อยา';
@@ -6511,6 +6591,7 @@
     }
     var GO = {
       top:        { act:function(){ if(window.scrollTo) window.scrollTo(0, 0); } },
+      find:       { page:'find', act:function(){ var q = $('find-q'); focusQuiet(q); } },
       'quote-W':  { page:'quote', act:function(){ flash($('quote-no-W')); } },
       'quote-WM': { page:'quote', act:function(){ flash($('quote-no-WM')); } },
       'quote-WC': { page:'quote', act:function(){ flash($('quote-no-WC')); } },
@@ -6545,6 +6626,7 @@
         if(page === 'ry') ryOpen();
       }
       if(page === 'quote' || page === 'memo') histTo(page === 'memo');
+      if(page === 'find') findRender();
       if(page !== cur && window.scrollTo) window.scrollTo(0, 0);
       cur = page;
       try{ localStorage.setItem(LS, page); }catch(e){}
