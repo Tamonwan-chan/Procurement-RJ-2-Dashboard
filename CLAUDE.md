@@ -57,7 +57,7 @@ Local-only, never commit: `สรุปบทบาทและงานที�
 2. Add the local-only files above to `.git/info/exclude`.
 3. Copy `ลาก/` and `เก็บไว้/` into the repo folder; `cd tests && npm install`; `node smoke.js` should import every file without "ไม่รู้จักไฟล์".
 4. Claude's local memory (`~/.claude/projects/<repo path>/memory/`) is personal and never goes in this public repo. Copy it by hand from the PC used last, in one direction only. Working rules belong in this file instead.
-5. For the shared store (#44): `npm install -g @google/clasp` (3.x), `git checkout shared-db`, then in `appscript/` write `.clasp.json` by hand (`{"scriptId":"…","rootDir":"."}`, git-ignored) and `clasp login`. On a shared or hospital machine, `clasp logout` when done. Works the same on a Mac.
+5. For the shared store (#44): `npm install -g @google/clasp` (3.x) (`appscript/` is on `master`; the old `shared-db` branch was merged and deleted 2 Dec 2026), then in `appscript/` write `.clasp.json` by hand (`{"scriptId":"…","rootDir":"."}`, git-ignored) and `clasp login`. On a shared or hospital machine, `clasp logout` when done. Works the same on a Mac.
 
 ## Hard rules
 - **Never commit real hospital data.** `.gitignore` blocks `*.xls` / `*.xlsx` / `*.docx` and the whole `ลาก/` folder. Never `git add -f`.
@@ -112,7 +112,7 @@ Local-only, never commit: `สรุปบทบาทและงานที�
 - When someone asks in the group, answer in the group.
 
 ## Workflow
-**Branches (she decided 5 Nov 2026).** `master` is the live page พี่โอม works on; GitHub Pages publishes only `master`. New features go on the `v2` branch and reach `master` only after testing, by merging when she says to. Bug fixes and docs go straight on `master`; afterwards merge `master` into `v2` so the fix isn't lost.
+**Branches (she decided 5 Nov 2026).** `master` is the live page พี่โอม works on; GitHub Pages publishes only `master`. New features go on the current version branch (`v3` now; `v2`, `shared-db` and `wip-page-edits` were merged or duplicated and deleted 2 Dec 2026) and reach `master` only after testing, by merging when she says to. Bug fixes and docs go straight on `master`; afterwards merge `master` into that branch so the fix isn't lost.
 
 1. `git fetch` and check status and the current branch first (work happens on several PCs).
 2. Edit `index.html` (small, targeted edits; match the surrounding ES5 style and Thai comments).
