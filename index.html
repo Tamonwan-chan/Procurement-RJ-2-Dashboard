@@ -3066,7 +3066,7 @@
   }
   function quoteDocText(d){
     var m = d.memo || {}, iss = m.issued || {}, k = MEMO_KIND[m.kind || memoKindRule(d)], memos = [];
-    var p = iss.p ? iss.p.no : m.pNo, kk = iss.k ? iss.k.no : iss.y ? iss.y.no : m.kNo;
+    var au = m.auto || {}, p = iss.p ? iss.p.no : !au.p && m.pNo, kk = iss.k ? iss.k.no : iss.y ? iss.y.no : !au.k && m.kNo;   /* เลขที่โปรแกรมเติมให้แต่ยังไม่ส่งออก ไม่นับว่าออกแล้ว (#63) */
     if(p) memos.push(k.p + '. ' + p); if(kk) memos.push(k.k + '. / ' + k.y + '. ' + kk);
     return d.company + ' · ' + isoShortTh(d.date) + '\n' + (d.lines || []).map(function(l, i){ return '  ' + (i + 1) + '. ' + l.name + '  ' + fmt1(+l.qty || 0) + ' ' + (l.unitP || ''); }).join('\n') +
       (memos.length ? '\n⚠ ใบนี้ออกบันทึกแล้ว: ' + memos.join(' · ') + ' (เลขบันทึกคงเดิม รายการในบันทึกจะเปลี่ยนตามใบใหม่)' : '');
@@ -3204,7 +3204,7 @@
   function deleteQuote(key){
     var doc = qFind(key); if(!doc) return;
     var m = doc.memo || {}, iss = m.issued || {}, k = MEMO_KIND[m.kind || memoKindRule(doc)], memos = [];
-    var p = iss.p ? iss.p.no : m.pNo, kk = iss.k ? iss.k.no : iss.y ? iss.y.no : m.kNo;
+    var au = m.auto || {}, p = iss.p ? iss.p.no : !au.p && m.pNo, kk = iss.k ? iss.k.no : iss.y ? iss.y.no : !au.k && m.kNo;   /* เลขที่โปรแกรมเติมให้แต่ยังไม่ส่งออก ไม่นับว่าออกแล้ว (#63) */
     if(p) memos.push(k.p + '. ' + p); if(kk) memos.push(k.k + '. / ' + k.y + '. ' + kk);
     var msg = 'ลบใบ ' + doc.no + (doc.dup ? ' (' + doc.dup + ')' : '') + '?\n\n' + doc.company + ' · ' + (doc.lines || []).length + ' รายการ · ' + isoShortTh(doc.date) + '\n\n' +
       (memos.length ? '⚠ ใบนี้มีเลขบันทึก ' + memos.join(' · ') + ' — เลขบันทึกนั้นยังนับว่าออกไปแล้ว ไม่นำกลับมาใช้\n' : '') +
@@ -4101,6 +4101,7 @@
         margins:{ left:0.3, right:0.3, top:0.4, bottom:0.4, header:0.3, footer:0.3 } } });
       var widths = [6, 34, 11, 15, 12, 14];
       for(var b = 0; b < nb; b++) widths.push(17, 15, 13);
+      widths.push(15, 14);   /* ยอดรวมการสั่งซื้อทั้งหมด: จำนวน · รวมเป็นเงิน (ตาม สย.001-70 ที่พี่โอมทำเอง 2 ธ.ค. 69 · #60) */
       ws.columns = widths.map(function(w){ return { width:w }; });
       var last = widths.length, THIN = { style:'thin' }, BOX = { top:THIN, left:THIN, bottom:THIN, right:THIN };
       function col(n){ var s2 = ''; while(n > 0){ var m = (n - 1) % 26; s2 = String.fromCharCode(65 + m) + s2; n = Math.floor((n - 1) / 26); } return s2; }
@@ -4129,6 +4130,9 @@
         put(10, c0, 'วันที่ ' + (cl && cl.date ? syDateBE(cl.date) : '…………………………'), { h:'center' }); merge(10, c0, 10, c0 + 2);
         put(11, c0, 'เลขที่ใบสั่งซื้อย่อย', H); put(11, c0 + 1, 'จำนวน', H); put(11, c0 + 2, 'รวมเป็นเงิน', H);
       }
+      var cT = 7 + nb * 3;
+      put(8, cT, 'ยอดรวมการสั่งซื้อทั้งหมด', H); merge(8, cT, 8, cT + 1); merge(9, cT, 10, cT + 1);
+      put(11, cT, 'จำนวน', H); put(11, cT + 1, 'รวมเป็นเงิน', H);
       var r = 12, MONEY = '#,##0.00';
       d.lines.forEach(function(l, i){
         var key = instKey(l), q = +l.qty || 0, pr = +l.price || 0;
@@ -4138,6 +4142,8 @@
           var n = +((c.qty || {})[key]) || 0, c0 = 7 + ci * 3; if(!n) return;
           put(r, c0, k.y + '.' + instNo(d, ci), { h:'center', v:'top' }); put(r, c0 + 1, syQtyText(l, n), { h:'center', wrap:1, v:'top' }); put(r, c0 + 2, Math.round(n * pr * 100) / 100, { fmt:MONEY, v:'top' });
         });
+        var sum = calls.reduce(function(a, c){ return a + (+((c.qty || {})[key]) || 0); }, 0);
+        if(sum){ put(r, cT, syQtyText(l, sum), { h:'center', wrap:1, v:'top' }); put(r, cT + 1, Math.round(sum * pr * 100) / 100, { fmt:MONEY, v:'top' }); }
         r++;
       });
       box(8, 1, r - 1, last);
@@ -4161,6 +4167,16 @@
     buildSy(doc, d).then(function(blob){ saveBlob(blob, name); d.syIssued = { at:new Date().toISOString(), by:SH.by || '' }; memoKeep(); say('ส่งออกแล้ว: ' + name); },
       function(err){ say('สร้างไฟล์ไม่สำเร็จ: ' + (err && err.message ? err.message : err)); });
   }
+  /* สถานะเลขบันทึกในขั้นที่ 2: ส่งออกแล้ว / ยังไม่ส่งออก (พี่เจี๊ยบเห็นเลข ภย. ที่โปรแกรมเติมให้ แล้วเข้าใจว่าออกไปแล้ว · 2 ธ.ค. 69 · #63) */
+  function memoStText(d, w){
+    var iss = d.issued || {}, x = w === 'p' ? iss.p : (iss.k && String(iss.k.no) === String(d.kNo).trim() ? iss.k : iss.y), no = String(w === 'p' ? d.pNo : d.kNo).trim();
+    return x && x.no === no ? '✓ ส่งออกแล้ว ' + isoShortTh(String(x.at || '').slice(0, 10)) + (x.by ? ' · ' + x.by : '')
+      : d.auto && d.auto[w] ? 'ยังไม่ได้ส่งออก · เลขถัดไปที่โปรแกรมเติมให้' : 'ยังไม่มีบันทึกว่าส่งออกเลขนี้';
+  }
+  function memoStRefresh(){
+    var d = memoState.d; if(!d) return;
+    Array.prototype.forEach.call(document.querySelectorAll('#memo-box .memo-st'), function(el){ el.textContent = memoStText(d, el.getAttribute('data-st')); });
+  }
   function renderMemo(){
     var box = document.getElementById('memo-box'), doc = memoDoc(), d = memoState.d;
     box.hidden = !doc;
@@ -4168,6 +4184,8 @@
     var k = memoKindOf(doc), set = memoSet;
     /* วาดใหม่ทั้งกล่อง (เช่น ติ๊กหน้าที่) แล้วตารางเลื่อนกลับซ้ายสุด — จำตำแหน่งเลื่อนของตารางรายชื่อ / รายการไว้คืน (คุณธมลวรรณ 3 พ.ย. 69) */
     var keep = {}; Array.prototype.forEach.call(box.querySelectorAll("[data-keep]"), function(el){ keep[el.getAttribute("data-keep")] = [el.scrollLeft, el.scrollTop]; });
+    /* สถานะเลขบันทึก: ส่งออกแล้ว / ยังไม่ส่งออก (พี่เจี๊ยบเห็นเลข ภย. ที่โปรแกรมเติมให้ แล้วเข้าใจว่าออกไปแล้ว · 2 ธ.ค. 69 · #63) */
+    function ST(w){ return '<span class="table-note memo-st" data-st="' + w + '" style="margin:0">' + esc(memoStText(d, w)) + '</span>'; }
     function F(label, key, attrs){ return '<label class="q-field">' + label + ' <input class="q-in" data-f="' + key + '" value="' + esc(d[key] == null ? '' : d[key]) + '"' + (attrs || '') + '></label>'; }
     var who = '<label class="q-field">ประธานกรรมการ <select class="search field-select" data-who="c0">' + memoOpts('chair', d.committee[0]) + '</select></label>' +
       '<label class="q-field">กรรมการ <select class="search field-select" data-who="c1">' + memoOpts('committee', d.committee[1]) + '</select></label>' +
@@ -4221,9 +4239,9 @@
         '<div class="table-note" style="margin:8px 0 0">ตราครุฑ: ' + (set.garuda ? 'มีแล้ว (จาก ' + esc(set.garuda.file || 'ไฟล์ Word') + ')' : 'ยังไม่มี — ลากไฟล์บันทึกข้อความ (.docx) เดิม 1 ไฟล์ มาวางในหน้าโปรแกรม (หน้าไหนก็ได้)') + '</div></div>' : '') +
       '<div class="table-tools" style="margin:8px 0 0">' + who + '</div>' +
       '<div class="memo-step">2. ' + k.p + '. / ' + k.k + '. / ' + k.y + '. — เลขที่ วันที่ และหนังสืออ้างอิง</div>' +
-      '<div class="table-tools">' + F(k.p + '. เลขที่', 'pNo', ' style="width:100px"') + F('วันที่', 'pDate', ' type="date"') +
+      '<div class="table-tools">' + F(k.p + '. เลขที่', 'pNo', ' style="width:100px"') + F('วันที่', 'pDate', ' type="date"') + ST('p') +
         '<label class="q-field">หนังสืออ้างอิงแผน (ต่อจาก "ตามหนังสือ' + esc(set.org.hosp) + '") <input class="q-in" data-f="planRef" value="' + esc(d.planRef) + '" style="width:520px" placeholder="เช่น แจ้งร่างแผน… ที่ ว.52/2569 ลงวันที่ 6 ตุลาคม 2569"></label></div>' +
-      '<div class="table-tools">' + F(k.k + '. / ' + k.y + '. เลขที่', 'kNo', ' style="width:100px"') + F(k.k + '. วันที่', 'kDate', ' type="date"') +
+      '<div class="table-tools">' + F(k.k + '. / ' + k.y + '. เลขที่', 'kNo', ' style="width:100px"') + F(k.k + '. วันที่', 'kDate', ' type="date"') + ST('k') +
         '<label class="q-field">แหล่งเงิน (' + k.k + '. ข้อ 4) <select class="search field-select" data-f="fund">' + Object.keys(CR_FUND).map(function(f){ return '<option value="' + f + '"' + (d.fund === f ? ' selected' : '') + '>' + CR_FUND[f] + '</option>'; }).join('') + '</select></label></div>' +
       '<div class="table-tools"><label class="q-field"><input type="checkbox" data-f="inst"' + (d.inst ? ' checked' : '') + '> ซื้อทั้งปี ส่งมอบเป็นงวด ๆ (ซอยบิล)</label>' +
         (d.inst ? '<label class="q-field">ส่งมอบภายในวันที่ <input class="q-in" type="date" data-f="instEnd" value="' + esc(instEndOf(d)) + '"></label>' +
@@ -4283,7 +4301,7 @@
     memoSaveSet(); memoKeep();
     if(quoteCombos) quoteHistFill(true);   /* เลขบันทึกที่เพิ่งออกขึ้นในช่อง "ใบที่ส่งออกแล้ว" และค้นได้ทันที */
     memoState.msg = 'ส่งออกแล้ว: ' + name + ' · เลขถัดไป ' + k.p + '. ' + memoNextNo(k.p, memoBE(todayIso())) + ' / ' + k.k + '. ' + memoNextNo(k.k, memoFY(todayIso()));
-    document.getElementById('memo-sum').innerHTML = memoSumHtml();
+    document.getElementById('memo-sum').innerHTML = memoSumHtml(); memoStRefresh();
   }
   (function wireMemo(){
     var box = document.getElementById('memo-box');
@@ -4302,6 +4320,7 @@
         d[t.getAttribute('data-f')] = /^(days|yDays)$/.test(t.getAttribute('data-f')) ? (Number(t.value) || '') : t.value;
         if(d.auto && t.getAttribute('data-f') === 'pNo') d.auto.p = false;   /* พิมพ์เลขเอง = ไม่เติมใหม่ */
         if(d.auto && t.getAttribute('data-f') === 'kNo') d.auto.k = false;
+        if(/^(pNo|kNo)$/.test(t.getAttribute('data-f'))) memoStRefresh();
       }
       else if(t.hasAttribute('data-l')){
         var l = d.lines[Number(t.getAttribute('data-i'))], key = t.getAttribute('data-l');

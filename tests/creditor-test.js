@@ -151,7 +151,7 @@ let fails = 0; const ok = (c, m) => { console.log((c ? '  ✓ ' : '  ✗ ') + m)
     const swb = new ExcelJS.Workbook(); await swb.xlsx.load(sb); const sw = swb.worksheets[0];
     const sv = a => { const x = sw.getCell(a).value; return x && x.formula ? '=' + x.formula : x; };
     ok(sw.pageSetup.orientation === 'landscape' && sw.pageSetup.fitToWidth === 1, 'สย.: landscape, one page wide');
-    ok(sv('N1') === 'สย.' && sv('O1') === '001-70', 'สย.: number top right (' + sv('N1') + ' ' + sv('O1') + ')');
+    ok(sv('P1') === 'สย.' && sv('Q1') === '001-70', 'สย.: number top right (' + sv('P1') + ' ' + sv('Q1') + ')');
     ok(/ส่งมอบเป็นงวด ๆ ตามความต้องการของโรงพยาบาล และเบิกจ่ายตามจริง/.test(sv('A2')) && sv('A3') === 'ชื่อบริษัท   บริษัท ทดสอบซอยบิล จำกัด', 'สย.: title and company');
     ok(sv('C4') === 'ย.0030/2570' && sv('F4') === '02/11/2569', 'สย.: main ย. number and date (' + sv('C4') + ' ' + sv('F4') + ')');
     ok(sv('C5') === 34000 && sv('E5') === '="("&BAHTTEXT(C5)&")"', 'สย.: budget 34,000 with BAHTTEXT');
@@ -160,6 +160,8 @@ let fails = 0; const ok = (c, m) => { console.log((c ? '  ✓ ' : '  ✗ ') + m)
     ok(sv('G9') === 'งวดที่ 1' && sv('G10') === 'วันที่ 02/11/2569' && sv('J9') === 'งวดที่ 2' && sv('J10') === 'วันที่ 23/04/2570' && sv('M9') === 'งวดที่ 3', 'สย.: batch headers with dates, one empty block after');
     ok(sv('G12') === 'ย.0030.1/2570' && sv('H12') === '50 กล่อง\n(10 AMP/กล่อง)' && sv('I12') === 8000 && sv('J12') === 'ย.0030.2/2570' && sv('L12') === 8000, 'สย.: batch order numbers, quantity, amount');
     ok(sv('G13') === 'ย.0030.1/2570' && sv('I13') === 9000 && !sv('J13') && !sv('M12'), 'สย.: item not ordered in a batch stays blank');
+    ok(sv('P8') === 'ยอดรวมการสั่งซื้อทั้งหมด' && sv('P11') === 'จำนวน' && sv('Q11') === 'รวมเป็นเงิน' && sv('P12') === '100 กล่อง\n(10 AMP/กล่อง)' && sv('Q12') === 16000 && sv('Q13') === 9000,
+      'สย.: total ordered so far per item (' + JSON.stringify([sv('P12'), sv('Q12'), sv('Q13')]) + ')');
     ok(sv('A15') === 'ตรวจรับครั้งที่ 1' && sv('D15') === 'รย.0012/2569' && sv('F15') === '10/11/2569' && sv('A16') === 'ตรวจรับครั้งที่ 2' && /^…/.test(sv('D16')), 'สย.: inspection rows from รย. citing this ขย. + blank row');
   }
   console.log(fails ? fails + ' failed' : 'all passed'); process.exit(fails ? 1 : 0);

@@ -392,6 +392,17 @@ h.load({ inside:true }).then(function(p){
     var cb = mb.querySelector('[data-f="inst"]'); cb.checked = true; fire(cb, 'change');
     var md = I.get('memoState').d, all1 = md.lines[0].qty;
     ok(md.inst && md.calls.length === 1, 'ticking adds the first batch');
+    /* #63: a number the program filled in but nobody exported is not "already issued" (memo step 2 status, reuse / delete warnings) */
+    scope = 'memo number status (#63)';
+    var st = function(w2){ var el = mb.querySelector('.memo-st[data-st="' + w2 + '"]'); return el ? el.textContent : '(none)'; };
+    eq(st('p'), 'ยังไม่ได้ส่งออก · เลขถัดไปที่โปรแกรมเติมให้', 'auto-filled ภย. number shows as not exported');
+    ok(!/ออกบันทึกแล้ว/.test(I.get('quoteDocText')(I.get('qFind')('W097-70'))), 'reuse warning does not call an auto-filled number issued');
+    var pn = mb.querySelector('[data-f="pNo"]'); pn.value = '0901/2569'; fire(pn, 'input');
+    eq(st('p'), 'ยังไม่มีบันทึกว่าส่งออกเลขนี้', 'typed number: no export record yet');
+    ok(/ภย\. 0901\/2569/.test(I.get('quoteDocText')(I.get('qFind')('W097-70'))), 'typed number still listed in the reuse warning (may be an old memo)');
+    I.get('memoState').d.issued = { p:{ no:'0901/2569', at:'2026-12-02T03:00:00.000Z', by:'ทดสอบ' } }; I.get('memoStRefresh')();
+    eq(st('p'), '✓ ส่งออกแล้ว 2 ธ.ค. 69 · ทดสอบ', 'exported number shows date and user');
+    delete I.get('memoState').d.issued; scope = 'memo screen installment';
     ok(!!mb.querySelector('[data-act="exp-sy"]') && !!mb.querySelector('[data-f="syNo"]'), 'delivery-detail sheet (สย.) number field and export button in step 4');
     ok(mb.querySelector('[data-f="instEnd"]').value === '2027-09-30' || /-09-30$/.test(mb.querySelector('[data-f="instEnd"]').value), 'deadline field shows 30 Sep');
     var q0 = mb.querySelector('[data-cq="0"][data-li="0"]'); q0.value = '30'; fire(q0, 'input');
