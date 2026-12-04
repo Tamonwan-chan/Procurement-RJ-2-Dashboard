@@ -890,7 +890,7 @@
 
   /* VERSION: รุ่นที่ขึ้นหน้าจริง แสดงใต้ชื่อโปรแกรมและท้ายหน้า
      แก้ทุกครั้งที่ติด tag ออกรุ่นใหม่บน master (เช่น v2.0.1) ให้ตรงกับ tag */
-  var APP_VERSION = { tag:'v3.0-beta.17', date:'2 ธ.ค. 2569' };
+  var APP_VERSION = { tag:'v3.0-beta.18', date:'4 ธ.ค. 2569' };
 
   /* CREDIT: ห้ามลบหรือแก้ไข */
   var CREDIT = {
@@ -3351,6 +3351,8 @@
     o = o || {}; var pp = '';
     if(o.keep) pp += '<w:keepNext/>';
     if(o.pageBreak) pp += '<w:pageBreakBefore/>';
+    /* กรอบยึดล่างซ้ายของหน้า (ท้ายหนังสือนำส่ง ย. หน่วยงานรัฐ #64) · ย่อหน้าติดกันที่ใช้กรอบเดียวกัน Word รวมเป็นกรอบเดียว */
+    if(o.frameBottom) pp += '<w:framePr w:w="' + o.frameBottom + '" w:wrap="around" w:vAnchor="margin" w:hAnchor="margin" w:xAlign="left" w:yAlign="bottom"/>';
     if(o.tabs) pp += '<w:tabs>' + o.tabs.map(function(t){ return '<w:tab w:val="' + t[0] + '" w:pos="' + t[1] + '"/>'; }).join('') + '</w:tabs>';
     pp += '<w:spacing w:before="' + (o.before || 0) + '" w:after="' + (o.after || 0) + '"/>';
     if(o.left || o.first || o.hang) pp += '<w:ind' + (o.left ? ' w:left="' + o.left + '"' : '') + (o.first ? ' w:firstLine="' + o.first + '"' : '') + (o.hang ? ' w:hanging="' + o.hang + '"' : '') + '/>';
@@ -3376,8 +3378,8 @@
         }).join('') + '</w:tr>';
       }).join('') + '</w:tbl>';
   }
-  function wGaruda(g){
-    return '<w:r><w:drawing><wp:inline distT="0" distB="0" distL="0" distR="0"><wp:extent cx="' + g.cx + '" cy="' + g.cy + '"/><wp:docPr id="1" name="Garuda"/>' +
+  function wGaruda(g, id){   /* id: เลขรูปในเอกสาร ห้ามซ้ำเมื่อมีครุฑ 2 ที่ (ย. หน่วยงานรัฐ) */
+    return '<w:r><w:drawing><wp:inline distT="0" distB="0" distL="0" distR="0"><wp:extent cx="' + g.cx + '" cy="' + g.cy + '"/><wp:docPr id="' + (id || 1) + '" name="Garuda' + (id > 1 ? ' ' + id : '') + '"/>' +
       '<a:graphic><a:graphicData uri="http://schemas.openxmlformats.org/drawingml/2006/picture"><pic:pic><pic:nvPicPr><pic:cNvPr id="0" name="garuda.' + g.ext + '"/><pic:cNvPicPr/></pic:nvPicPr>' +
       '<pic:blipFill><a:blip r:embed="rIdImg"/><a:stretch><a:fillRect/></a:stretch></pic:blipFill><pic:spPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="' + g.cx + '" cy="' + g.cy + '"/></a:xfrm>' +
       '<a:prstGeom prst="rect"><a:avLst/></a:prstGeom></pic:spPr></pic:pic></a:graphicData></a:graphic></wp:inline></w:drawing></w:r>';
@@ -3807,8 +3809,10 @@
     return /สภากาชาด|โลหิต/.test(c) ? 'ศูนย์บริการโลหิตแห่งชาติ สภากาชาดไทย' : /องค์การเภสัชกรรม|GPO/i.test(c) ? 'องค์การเภสัชกรรม' : c.replace(/^\s+|\s+$/g, '');
   }
   function memoMonthTh(iso){ var s = memoDateTh(iso || todayIso()).split(' '); return s.slice(1).join('   '); }   /* "ธันวาคม   2569" (วันที่เว้นไว้เติมตอนลงนาม ตามใบตัวอย่าง) */
+  /* รูปแบบตามใบ ย.0013/2570 (GPO) ที่พี่โอมส่งเทียบ 4 ธ.ค. 69 (#64): หน้า 1 มีครุฑมุมซ้าย · หัว "ส่วนราชการ" 20 ตัวหนังสือ 16 · หัวใบและรวมทั้งสิ้นมีเส้นประ ·
+     เงื่อนไขมีเลขข้อ · หนังสือนำส่งตัวหนังสือ 16 · ชื่อกลุ่มงาน / โทร. ล่างซ้ายสุดของหน้า */
   function buildMemoYGov(doc, d){
-    var k = memoKindOf(doc), t = memoTotals(d), n = d.lines.length, S = 28, drug = k === MEMO_KIND.drug;
+    var k = memoKindOf(doc), t = memoTotals(d), n = d.lines.length, S = 32, drug = k === MEMO_KIND.drug;
     var o = memoSet.org || {}, hosp = o.hosp, dept = o.dept, dir = memoPerson(d.director);
     var org = String(d.yOrg || memoYOrgOf(doc.company)).trim() || '…………………………', days = d.yDays || 30;
     var addr = String(o.addrG || GOV_ADDR).trim(), cut = addr.indexOf('อำเภอ'), addr1 = cut > 0 ? addr.slice(0, cut).trim() : addr, addr2 = cut > 0 ? addr.slice(cut).trim() : '';
@@ -3829,26 +3833,30 @@
     rows.push({ cells:[{ t:'รวมจำนวนเงินทั้งสิ้น', span:nc - 1, jc:'right', b:1 }, { t:fmt2(t.total), b:1 }] });
     rows.push({ cells:[{ t:'จำนวนรวม ' + n + ' รายการ รวมเป็นเงินทั้งสิ้น\t(' + bahtText(t.total) + ')', span:nc, jc:'left', tabs:[['right', MEMO_TBL_Y.w - 160]] }] });
     fitCols(cols, rows, MEMO_TBL_SZ);
-    var CIND = { left:720, jc:'thaiDistribute' }, SIGN = { tabs:[['center', 6400]] };
-    /* หน้า 1: ใบสั่งซื้อยาและเวชภัณฑ์ (แบบของหน่วยงาน) */
+    var SIGN = { tabs:[['center', 6400]] }, RT = 11906 - 1440 - 849, L20 = { b:1, sz:40 }, B = { b:1, sz:S }, U = { u:1, sz:S };
+    /* เงื่อนไขการสั่งซื้อ: เลขข้อ 1.–4. บรรทัดที่ตัดขึ้นใหม่ตรงกับข้อความ (#64) */
+    function C(i, text){ return wPara(wRun(i + '.\t' + text, { sz:S }), { left:720, hang:360, tabs:[['left', 720]], jc:'thaiDistribute' }); }
+    /* หน้า 1: ใบสั่งซื้อยาและเวชภัณฑ์ (แบบของหน่วยงาน) · ครุฑเท่าบันทึกข้อความ · หัวใบมีเส้นประถึงขอบขวา */
+    var g = memoSet.garuda;
     var page1 =
-      P('ส่วนราชการ  ' + (o.lineG || GOV_LINE)) +
-      wPara(wRun('ใบสั่งซื้อยาและเวชภัณฑ์', { b:1, sz:40 }), { jc:'center', before:120, after:60 }) +
-      P('ประเภท  ' + (drug ? 'ยา' : 'เวชภัณฑ์มิใช่ยา') + '\tเลขที่  ' + no, { tabs:[['left', 4536]] }) +
-      P('ลงวันที่  ' + '          ' + month + '\tซื้อสำหรับ (หน่วยงาน)  คลังยาและเวชภัณฑ์', { tabs:[['left', 4536]] }) +
-      P('เรียน  ผู้อำนวยการ' + org, { before:120 }) +
+      (g ? wPara(wGaruda(g, 2)) : '') +
+      wPara(wRun('ส่วนราชการ', L20) + wRun('  ' + (o.lineG || GOV_LINE) + '\t', U), { before:60, tabs:[['right', RT]] }) +
+      wPara(wRun('ใบสั่งซื้อยาและเวชภัณฑ์ ประเภท', B) + wRun('          ' + (drug ? 'ยา' : 'เวชภัณฑ์มิใช่ยา') + '\t', U) + wRun('เลขที่', B) + wRun('  ' + no + '\t', U),
+        { tabs:[['left', 6237], ['right', RT]] }) +
+      wPara(wRun('ลงวันที่', B) + wRun('          ' + month + '\t', U) + wRun('ซื้อสำหรับ (หน่วยงาน)  คลังยาและเวชภัณฑ์\t', U), { tabs:[['left', 3969], ['right', RT]] }) +
+      P('เรียน  ผู้อำนวยการ' + org, { before:240 }) +
       P('ด้วย ' + dept + ' ' + hosp + ' ขอสั่งซื้อยาและเวชภัณฑ์ เพื่อใช้ในงาน/โครงการ โดยเงินประเภท ' + fund + ' ตามรายการดังต่อไปนี้', { first:1418, jc:'thaiDistribute', after:120 }) +
       wTable(rows, cols, { sz:MEMO_TBL_SZ, headSz:MEMO_TBL_HEAD_SZ, ind:MEMO_TBL_Y.ind }) +
-      P('รวมทั้งสิ้น  ' + fmt2(t.total) + ' บาท (' + bahtText(t.total) + ')', { before:120 }) +
+      wPara(wRun('รวมทั้งสิ้น', { sz:S }) + wRun('  ' + fmt2(t.total) + ' บาท (' + bahtText(t.total) + ')\t', U), { before:120, tabs:[['right', RT]] }) +
       P('เงื่อนไขการสั่งซื้อ', { b:1, before:120 }) +
-      P('ให้ส่งมอบ ณ ' + dept + ' ' + hosp + ' ที่อยู่ ' + addr, CIND) +
-      P('ให้ส่งมอบภายในกำหนด ' + days + ' วัน นับตั้งแต่วันที่' + org + 'ได้รับใบสั่งซื้อ หากส่งมอบเกินเวลาดังกล่าว ขอสงวนสิทธิ์ปรับเป็นรายวัน อัตราร้อยละ 0.20 ของราคาสิ่งของที่ยังไม่ได้รับมอบ', CIND) +
-      P('รายการที่ไม่สามารถส่งมอบภายในกำหนด ' + days + ' วัน ' + org + 'ต้องแจ้งให้ทราบภายใน 15 วันทำการนับตั้งแต่ได้รับใบสั่งซื้อ และไม่นำวงเงินในรายการนี้ไปเพิ่มในรายการอื่น', CIND) +
-      P('ถ้าวงเงินที่แจ้งใบสั่งซื้อต่ำกว่าราคาจำหน่าย ให้' + org + 'เพิ่มจำนวนในรายการ (เฉพาะยา/เวชภัณฑ์ที่' + org + 'เป็นผู้ผลิตได้เองหรือสำรองไว้) หรือตัดจำนวนในรายการที่ให้ครบตามวงเงิน', CIND) +
+      C(1, 'ให้ส่งมอบ ณ ' + dept + ' ' + hosp + ' ที่อยู่ ' + addr) +
+      C(2, 'ให้ส่งมอบภายในกำหนด ' + days + ' วัน นับตั้งแต่วันที่' + org + 'ได้รับใบสั่งซื้อ หากส่งมอบเกินเวลาดังกล่าว ขอสงวนสิทธิ์ปรับเป็นรายวัน อัตราร้อยละ 0.20 ของราคาสิ่งของที่ยังไม่ได้รับมอบ') +
+      C(3, 'รายการที่ไม่สามารถส่งมอบภายในกำหนด ' + days + ' วัน ' + org + 'ต้องแจ้งให้ทราบภายใน 15 วันทำการนับตั้งแต่ได้รับใบสั่งซื้อ และไม่นำวงเงินในรายการนี้ไปเพิ่มในรายการอื่น') +
+      C(4, 'ถ้าวงเงินที่แจ้งใบสั่งซื้อต่ำกว่าราคาจำหน่าย ให้' + org + 'เพิ่มจำนวนในรายการ (เฉพาะยา/เวชภัณฑ์ที่' + org + 'เป็นผู้ผลิตได้เองหรือสำรองไว้) หรือตัดจำนวนในรายการที่ให้ครบตามวงเงิน') +
       P('\t(ลงนาม)...............................................................ผู้สั่งซื้อ', { tabs:[['center', 6400]], before:600 }) +
       P('\t' + dirName, SIGN) + P('\t' + dirSign, SIGN);
     /* หน้า 2: หนังสือนำส่ง (ครุฑ) · เลขหนังสือเว้นไว้เติมจากสารบรรณ (ข้อ 67) */
-    var g = memoSet.garuda, G = g ? { ext:g.ext, bytes:g.bytes, cx:Math.round(g.cx * 1080000 / g.cy), cy:1080000 } : null;   /* ครุฑหนังสือภายนอก สูง 3 ซม. */
+    var G = g ? { ext:g.ext, bytes:g.bytes, cx:Math.round(g.cx * 1080000 / g.cy), cy:1080000 } : null;   /* ครุฑหนังสือภายนอก สูง 3 ซม. */
     var AT = { tabs:[['left', 5670]] }, LET = { first:1418, jc:'thaiDistribute' };
     var page2 =
       wPara(G ? wGaruda(G) : '', { jc:'center', pageBreak:true }) +
@@ -3864,7 +3872,7 @@
       P('จึงเรียนมาเพื่อโปรดพิจารณาดำเนินการต่อไปด้วย จะเป็นพระคุณ', { first:1418, before:120 }) +
       P('\tขอแสดงความนับถือ', { tabs:[['center', 6400]], before:240 }) +
       P('\t' + dirName, { tabs:[['center', 6400]], before:1200 }) + P('\t' + dirSign, SIGN) +
-      P(dept + ' ' + hosp, { before:1440 }) + P(o.telG || GOV_TEL);
+      P(dept + ' ' + hosp, { frameBottom:RT }) + P(o.telG || GOV_TEL, { frameBottom:RT });   /* ล่างซ้ายสุดของหน้า (#64) */
     return docxBlob(page1 + page2, G, { top:568, right:849, bottom:1440, left:1440 });
   }
 

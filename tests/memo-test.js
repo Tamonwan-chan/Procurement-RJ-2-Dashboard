@@ -57,7 +57,7 @@ function pInfo(p){
   var pPr = kid(p, 'w:pPr'), ind = pPr && kid(pPr, 'w:ind');
   return { text:ptext(p), jc:attr(pPr, 'w:jc'), left:ind && +ind.getAttribute('w:left') || 0, hang:ind && +ind.getAttribute('w:hanging') || 0,
     first:ind && +ind.getAttribute('w:firstLine') || 0, tabs:pPr ? [].map.call(pPr.getElementsByTagName('w:tab'), function(t){ return t.getAttribute('w:val') + ':' + t.getAttribute('w:pos'); }) : [],
-    pageBreak:!!(pPr && kid(pPr, 'w:pageBreakBefore')) };
+    pageBreak:!!(pPr && kid(pPr, 'w:pageBreakBefore')), frame:pPr && kid(pPr, 'w:framePr') ? kid(pPr, 'w:framePr').getAttribute('w:yAlign') : '', el:p };
 }
 function tInfo(t){
   var pr = kid(t, 'w:tblPr'), grid = [].map.call(kid(t, 'w:tblGrid').getElementsByTagName('w:gridCol'), function(g){ return +g.getAttribute('w:w'); });
@@ -291,8 +291,24 @@ h.load({ inside:true }).then(function(p){
       var br = P.filter(function(p){ return p.pageBreak; });
       eq(br.length, 1, 'two pages: one page break');
       ok(br[0] && br[0].jc === 'center' && /<w:pageBreakBefore\/>.*?<w:drawing>/.test(d.xml), 'cover letter starts with the Garuda, centred');
-      ok(!!find(P, new RegExp('^ประเภท  ' + (key === 'non' ? 'เวชภัณฑ์มิใช่ยา' : 'ยา') + '\\tเลขที่  ' + y + '\\.0005/2570$')), 'order number = ขย. number');
-      ok(!!find(P, /^ลงวันที่ {12}พฤศจิกายน {3}2569\t/), 'order date: month and year, day left blank');
+      ok(!!find(P, new RegExp('^ใบสั่งซื้อยาและเวชภัณฑ์ ประเภท {10}' + (key === 'non' ? 'เวชภัณฑ์มิใช่ยา' : 'ยา') + '\\tเลขที่  ' + y + '\\.0005/2570\\t$')), 'order number = ขย. number');
+      ok(!!find(P, /^ลงวันที่ {10}พฤศจิกายน {3}2569\tซื้อสำหรับ/), 'order date: month and year, day left blank');
+      /* layout like the GPO order ย.0013/2570 that พี่โอม sent 4 Dec (#64) */
+      var runs = function(p){ return [].map.call(p.el.getElementsByTagName('w:r'), function(r){
+        var sz = r.getElementsByTagName('w:sz')[0], u = r.getElementsByTagName('w:u')[0], t = r.getElementsByTagName('w:t')[0];
+        return { sz:sz ? +sz.getAttribute('w:val') : 0, b:!!r.getElementsByTagName('w:b')[0], u:u ? u.getAttribute('w:val') : '', t:t ? t.textContent : '', tab:!!r.getElementsByTagName('w:tab')[0] }; }); };
+      ok(!!P[0].el.getElementsByTagName('w:drawing')[0] && /^ส่วนราชการ/.test(P[1].text), 'page 1 opens with the Garuda, then ส่วนราชการ');
+      eq((d.xml.match(/<wp:docPr id="\d+"/g) || []).join(), '<wp:docPr id="2",<wp:docPr id="1"', 'two Garudas, unique picture ids');
+      var hd = runs(P[1]);
+      ok(hd[0].t === 'ส่วนราชการ' && hd[0].sz === 40 && hd[0].b, 'ส่วนราชการ bold size 20');
+      ok(hd.slice(1).every(function(r){ return r.sz === 32 && r.u === 'dotted'; }) && hd[hd.length - 1].tab && P[1].tabs.join() === 'right:9617', 'ส่วนราชการ line: size 16, dotted to the right margin');
+      ok([2, 3].every(function(i){ var r = runs(P[i]); return r.some(function(x){ return x.u === 'dotted'; }) && r.every(function(x){ return x.sz === 32 && (x.u === 'dotted' || x.b); }); }), 'ประเภท / เลขที่ / ลงวันที่ lines: bold labels, dotted values, size 16');
+      var tot = find(P, /^รวมทั้งสิ้น  /); ok(tot && runs(tot).some(function(x){ return x.u === 'dotted' && /บาท/.test(x.t); }), 'รวมทั้งสิ้น: dotted line under the amount');
+      var cond = P.filter(function(p){ return /^[1-4]\.\t/.test(p.text); });
+      ok(cond.length === 4 && cond.every(function(p, i){ return p.text.charAt(0) === String(i + 1) && p.left === 720 && p.hang === 360; }), 'conditions numbered 1.–4. with hanging indent');
+      ok(P.filter(function(p){ return !/^ส่วนราชการ/.test(p.text); }).every(function(p){ return runs(p).every(function(r){ return !r.t || r.sz === 32; }); }), 'all text outside the table is size 16 (both pages)');
+      var foot = P.filter(function(p){ return p.frame; });
+      ok(foot.length === 2 && foot.every(function(p){ return p.frame === 'bottom'; }) && /^กลุ่มงาน/.test(foot[0].text) && /^โทร\. /.test(foot[1].text), 'cover letter footer pinned to the bottom left');
       eq(P.filter(function(p){ return p.text === 'เรียน  ผู้อำนวยการ' + org; }).length, 2, 'addressed to the agency on both pages');
       var intro = find(P, /^ด้วย กลุ่มงาน/); ok(intro && intro.text.indexOf('โดยเงินประเภท ' + money + ' ') > 0, 'money type ' + money);
       var t = d.tables[0];
@@ -304,8 +320,8 @@ h.load({ inside:true }).then(function(p){
       var rowsT = t.rows.map(function(r){ return r.cells.map(function(c){ return c.text; }).join('|'); });
       ok(rowsT.indexOf('มูลค่าที่ไม่รวมภาษี|20,560.75') >= 0 && rowsT.indexOf('ภาษีมูลค่าเพิ่ม 7%|1,439.25') >= 0 && rowsT.indexOf('รวมจำนวนเงินทั้งสิ้น|' + WANT_TOTAL) >= 0, 'VAT = total ÷ 1.07 like the sample');
       ok(!!find(P, new RegExp('^รวมทั้งสิ้น  ' + WANT_TOTAL + ' บาท \\(')), 'total line under the table');
-      ok(!!find(P, new RegExp('^ให้ส่งมอบภายในกำหนด ' + days + ' วัน นับตั้งแต่วันที่' + org + 'ได้รับใบสั่งซื้อ')), 'delivery ' + days + ' days, agency named');
-      ok(!!find(P, new RegExp('^รายการที่ไม่สามารถส่งมอบภายในกำหนด ' + days + ' วัน ' + org + 'ต้องแจ้ง')), 'late-item notice names the agency');
+      ok(!!find(P, new RegExp('^2\\.\\tให้ส่งมอบภายในกำหนด ' + days + ' วัน นับตั้งแต่วันที่' + org + 'ได้รับใบสั่งซื้อ')), 'delivery ' + days + ' days, agency named');
+      ok(!!find(P, new RegExp('^3\\.\\tรายการที่ไม่สามารถส่งมอบภายในกำหนด ' + days + ' วัน ' + org + 'ต้องแจ้ง')), 'late-item notice names the agency');
       ok(!!find(P, /^\t\(ลงนาม\)\.+ผู้สั่งซื้อ$/), 'orderer signature line');
       eq(P.filter(function(p){ return /^\t\(นายผู้อำนวยการ {3}ทดสอบ\)$/.test(p.text); }).length, 2, 'director signs both pages');
       ok(!!find(P, /^ที่ สธ 0332\/\tโรงพยาบาลราชวิถี 2 \(รังสิต\)$/), 'cover letter number left blank after "ที่ สธ 0332/"');
