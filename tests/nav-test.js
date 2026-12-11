@@ -70,6 +70,20 @@ const ok = (c, m) => { console.log((c ? '  ✓ ' : '  ✗ ') + m); if(c) passes+
   click('memo-k'); t = scrolled.pop(); ok(t && t.getAttribute('data-f') === 'kNo' && flashed(t), 'ขย. → ขย. number field');
   click('memo-y'); t = scrolled.pop(); ok(t && t.getAttribute('data-act') === 'exp-y', 'ย. → export ย. button');
 
+  /* bug 11 Dec 2026: the memo page opened straight from the menu (quote box never opened) showed "ไม่พบ" in the picker;
+     the "ล้างที่เลือก" button is also on the memo page */
+  I.get('quoteState').open = false; I.get('renderQuote')();
+  I.set('quoteHist', { slot:'_quotes', next:{}, docs:[
+    { no:'W002-70', series:'W', company:'บริษัท ทดสอบ จำกัด', date:'2026-12-01', lines:[{ id:'X2', name:'DRUG B', qty:1, price:10 }] } ] });
+  click('rate'); click('memo-p');
+  ok([...$('quote-hist').options].some(o => o.value === 'W002-70'), 'memo page straight from the menu: quote history is listed and searchable');
+  ok(!$('quote-clear-memo').hidden && $('memo-pick').contains($('quote-clear-memo')), '"ล้างที่เลือก" shows on the memo page');
+  I.get('quoteState').sel = { X2:1 };
+  $('quote-clear-memo').click();
+  ok(!Object.keys(I.get('quoteState').sel).length, '"ล้างที่เลือก" on the memo page clears the ticked quote items');
+  click('quote-W');
+  ok($('quote-clear-memo').hidden, 'memo-page clear button hidden on the quote page (it has its own)');
+
   /* inspection and creditor report */
   I.get('ryState').open = false; I.get('renderRy')();
   click('cr'); t = scrolled.pop();

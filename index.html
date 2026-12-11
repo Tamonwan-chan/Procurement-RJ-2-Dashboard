@@ -726,6 +726,7 @@
       <label class="q-field">ใบที่ส่งออกแล้ว <select class="search field-select" id="quote-hist" aria-label="ใบที่ส่งออกแล้ว"></select></label>
       <button type="button" class="btn-ghost" id="quote-reopen">เปิดมาแก้ไข (ใช้เลขเดิม)</button>
       <button type="button" class="btn-ghost" id="quote-delete">ลบใบนี้</button>
+      <button type="button" class="btn-ghost" id="quote-clear-memo" hidden title="ล้างรายการที่ติ๊กไว้ในหน้าใบเสนอราคา W / WM / WC ก่อนทำใบถัดไป (เลขที่ใบและวันที่คงไว้)">ล้างที่เลือก</button>
       <button type="button" class="btn-ghost" id="quote-cancel-edit" hidden>ยกเลิกการแก้ไข</button>
       <button type="button" class="btn-solid" id="quote-memo">ออกบันทึก ภย. / ขย. / ย. (Word)</button>
       <button type="button" class="btn-solid" id="quote-ry">ออกบันทึกตรวจรับ รย. / รยว. (Word)</button>
@@ -890,7 +891,7 @@
 
   /* VERSION: รุ่นที่ขึ้นหน้าจริง แสดงใต้ชื่อโปรแกรมและท้ายหน้า
      แก้ทุกครั้งที่ติด tag ออกรุ่นใหม่บน master (เช่น v2.0.1) ให้ตรงกับ tag */
-  var APP_VERSION = { tag:'v3.0', date:'10 ธ.ค. 2569' };
+  var APP_VERSION = { tag:'v3.0.1', date:'11 ธ.ค. 2569' };
 
   /* CREDIT: ห้ามลบหรือแก้ไข */
   var CREDIT = {
@@ -5090,7 +5091,8 @@
   function renderQuote(){
     var box = document.getElementById('quote-box');
     box.hidden = !quoteState.open;
-    if(!quoteState.open) return;
+    /* กล่องใบเสนอราคาปิดอยู่ (เปิดหน้า ภย. ตรงจากเมนูโดยไม่ผ่านหน้า W): ยังเติมช่อง "ใบที่ส่งออกแล้ว" ให้ค้นได้ (บั๊ก พี่โอม 11 ธ.ค. 69) */
+    if(!quoteState.open){ if(quoteCombos) quoteHistFill(true); return; }
     var tpl = state.datasets.quoteTpl;
     var qpy = state.lookups && state.lookups.planYear;
     document.getElementById('quote-plan-head').innerHTML = 'planfin<br><small>ปี ' + (qpy ? qpy % 100 : 70) + ' · ห้ามซื้อเกิน</small>';
@@ -5428,6 +5430,11 @@
   document.getElementById('quote-delete').addEventListener('click', function(){ var v = document.getElementById('quote-hist').value; if(v) deleteQuote(v); });
   document.getElementById('quote-date').addEventListener('change', function(e){ quoteState.date = e.target.value; });
   document.getElementById('quote-clear').addEventListener('click', quoteReset);
+  /* ปุ่มเดียวกันในหน้า ภย. / ขย. / ย. (พี่โอม 11 ธ.ค. 69: ทำ ขย. / ย. เสร็จแล้วไม่ต้องกลับไปหน้า W เพื่อล้าง) · ขึ้น "ล้างแล้ว" ครู่หนึ่ง เพราะรายการที่ล้างอยู่อีกหน้า */
+  document.getElementById('quote-clear-memo').addEventListener('click', function(e){
+    var b = e.currentTarget; quoteReset();
+    b.textContent = 'ล้างแล้ว ✓'; clearTimeout(b._t); b._t = setTimeout(function(){ b.textContent = 'ล้างที่เลือก'; }, 1500);
+  });
   document.getElementById('quote-export').addEventListener('click', exportQuotes);
   var quoteBody = document.getElementById('quote-table');
   quoteBody.addEventListener('change', function(e){
@@ -6722,6 +6729,8 @@
     function histTo(memo){
       if(memo){ if(histRow.parentNode !== $('memo-pick-slot')) $('memo-pick-slot').appendChild(histRow); }
       else if(histRow.previousSibling !== histHome) histHome.parentNode.insertBefore(histRow, histHome.nextSibling);
+      $('quote-clear-memo').hidden = !memo;   /* หน้า W มีปุ่ม ล้างที่เลือก อยู่แล้วข้างปุ่มส่งออก */
+      if(memo) quoteHistFill(true);           /* เปิดหน้า ภย. ตรง ๆ ก็ค้นใบได้ทันที */
     }
     function memoGo(sel){
       if(!memoState.d || $('memo-box').hidden){ var c = $('quote-hist').parentNode.querySelector('input'); focusQuiet(c); flash(c); return; }
