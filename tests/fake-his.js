@@ -36,8 +36,10 @@ function build(opts){
   files['gpsc.xlsx'] = [['gpsc','detail']].concat(gpsc.map(g => [g, 'กลุ่มยาสมมติ ' + g]));
   files['DrugCatNow.xlsx'] = [['hospcode','generic','tradename','content','packsize','distribute','manufact','ndc24','strength','dosageform']]
     .concat(items.map(x => [x.id, x.gen, x.trade, x.str, x.pack, x.company, x.maker, '24' + x.id, x.str, x.form]));
-  files['inventory_exp.xlsx'] = [['meditem','medname','sumqty','unitcost','packqty','lot','expdate','tdate']]
-    .concat(items.map(x => [x.id, x.name, int(0, 40), x.cost * x.pack, x.pack, 'L' + int(100, 999), iso(ty + int(0, 2), int(1, 12), int(1, 28)), iso(ty, tm, Math.min(today.getDate(), 28))]));
+  /* unitname = the unit the central store counts (box, bott., bag, vial …; #66): by index so the random sequence stays the same */
+  const stockUnits = ['box', 'box', 'bott.', 'box', 'bag', 'vial', 'box', 'tube'];
+  files['inventory_exp.xlsx'] = [['meditem','medname','sumqty','unitcost','packqty','lot','expdate','tdate','unitname']]
+    .concat(items.map((x, i) => [x.id, x.name, int(0, 40), x.cost * x.pack, x.pack, 'L' + int(100, 999), iso(ty + int(0, 2), int(1, 12), int(1, 28)), iso(ty, tm, Math.min(today.getDate(), 28)), stockUnits[i % stockUnits.length]]));
   files['list.xlsx'] = [['meditem','medname','lowrate','highrate','userate','sumqty']]
     .concat(items.map(x => [x.id, x.name, Math.round(x.use * 0.6), Math.round(x.use * 1.4), x.use, int(0, 3000)]));
   [['ห้องจ่ายยา ชั้น G.xlsx', 'ห้องจ่ายยา ชั้น G'], ['ห้องจ่ายยา ชั้น 1.xlsx', 'ห้องจ่ายยา ชั้น 1']].forEach(([fn, dsp]) => {

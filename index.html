@@ -584,7 +584,7 @@
     <h2>คงคลังยา — 10 อันดับที่มีจำนวนสต็อกมากที่สุด</h2>
     <span class="hint">ตอบสนองตัวกรองด้านบน</span>
   </header>
-  <p class="desc">นับเป็น "กล่อง" ทั้งหมด: จำนวนคงคลัง (กล่อง) + (ห้องจ่ายยา ชั้น 1 + ชั้น G) ÷ packsize — แท่งแบ่งสีตามที่เก็บ</p>
+  <p class="desc">นับเป็นหน่วยที่คลังยานับ (unitname ในไฟล์ inventory_exp เช่น กล่อง / ขวด / BAG / VIAL): จำนวนคงคลัง + (ห้องจ่ายยา ชั้น 1 + ชั้น G) ÷ packsize — แท่งแบ่งสีตามที่เก็บ</p>
   <div class="legend" id="top-legend"></div>
   <div class="barlist" id="chart-top"></div>
 </section>
@@ -829,7 +829,7 @@
     <h2>รายการยา</h2>
     <span class="hint">เรียงตาม hospcode · ตามตัวกรองด้านบน</span>
   </header>
-  <p class="desc">ใช้ดูทะเบียนยาและ stock คงคลัง — จำนวนเป็นกล่องทุกห้อง · ราคาทุน/กล่องจากไฟล์คลังยา (ถ้าไม่มีใช้ costrate × packsize)</p>
+  <p class="desc">ใช้ดูทะเบียนยาและ stock คงคลัง — จำนวนทุกห้องเป็นหน่วยที่คลังยานับ (unitname ในไฟล์ inventory_exp: กล่อง / ขวด / BAG …) · ราคาทุนต่อหน่วยนั้นจากไฟล์คลังยา (ถ้าไม่มีใช้ costrate × packsize)</p>
   <div class="table-tools">
     <select class="search field-select" id="item-field" aria-label="ค้นหาในช่อง">
       <option value="all">ค้นหาทุกช่อง</option>
@@ -891,7 +891,7 @@
 
   /* VERSION: รุ่นที่ขึ้นหน้าจริง แสดงใต้ชื่อโปรแกรมและท้ายหน้า
      แก้ทุกครั้งที่ติด tag ออกรุ่นใหม่บน master (เช่น v2.0.1) ให้ตรงกับ tag */
-  var APP_VERSION = { tag:'v3.0.1', date:'11 ธ.ค. 2569' };
+  var APP_VERSION = { tag:'v3.0.2', date:'14 ธ.ค. 2569' };
 
   /* CREDIT: ห้ามลบหรือแก้ไข */
   var CREDIT = {
@@ -1121,7 +1121,7 @@
       else if(slot === 'drugcat') out.push({ id:id, generic:txt(g(r,'generic')), tradename:txt(g(r,'tradename')), content:txt(g(r,'content')),
         packsize:num(g(r,'packsize')), distribute:clean(g(r,'distribute')), manufact:clean(g(r,'manufact')), ndc24:clean(g(r,'ndc24')),
         strength:txt(g(r,'strength')), dosageform:txt(g(r,'dosageform')) });
-      else if(slot === 'inventory') out.push({ id:id, name:txt(g(r,invName)), qty:num(g(r,invQty)), pack:num(g(r,'packqty')),
+      else if(slot === 'inventory') out.push({ id:id, name:txt(g(r,invName)), qty:num(g(r,invQty)), pack:num(g(r,'packqty')), unit:clean(g(r,'unitname')),
         value:num(g(r,'รวมมูลค่า')) || num(g(r,invQty)) * num(g(r,invPrice)), price:num(g(r,invPrice)),
         lot:clean(g(r, lotCol)), exp:dateText(g(r, expCol)), asof:'tdate' in c ? expKey(g(r,'tdate')) : null });
       else if(slot === 'dispense'){
@@ -1247,8 +1247,11 @@
     rowsOf('gpsc').forEach(function(r){ L.gp[r[0]] = r[1]; });
     rowsOf('list').forEach(function(r){ L.list[r.id] = r; L.names[r.id] = L.names[r.id] || r.name; });
     function slotFor(id){ return L.stock[id] || (L.stock[id] = { central:{ raw:0, value:0, lots:0 }, rooms:{} }); }
+    /* หน่วยที่คลังนับจริงของแต่ละรายการ (unitname ใน inventory_exp: box / bag / bott. / vial …) ไม่ใช่ "กล่อง" ทุกตัว — พี่โอม 14 ธ.ค. 69 */
+    L.stockUnit = {};
     rowsOf('inventory').forEach(function(r){
       var s = slotFor(r.id).central; s.raw += r.qty; s.value += r.value; s.lots++;
+      if(r.unit && !L.stockUnit[r.id]) L.stockUnit[r.id] = thaiUnit(r.unit);
       addLot(r.id, { loc:'central', lot:r.lot, exp:r.exp, qty:r.qty, unit:'กล่อง', price:r.price || (r.qty ? r.value / r.qty : 0) });
       L.names[r.id] = L.names[r.id] || r.name;
     });
@@ -2224,9 +2227,10 @@
     rows.forEach(function(x, i){
       var name = x.it.tradename || x.it.generic;
       var parts = locs.map(function(l){ return { l:l, q:x.it.stock[l.id] ? x.it.stock[l.id].qty : 0 }; }).filter(function(p){ return p.q > 0; });
-      var tip = (i + 1) + '. ' + name + ' (' + x.it.hospcode + ') · รวม ' + fmt1(x.q) + ' กล่อง' +
+      var unit = stockUnit(x.it);
+      var tip = (i + 1) + '. ' + name + ' (' + x.it.hospcode + ') · รวม ' + fmt1(x.q) + ' ' + unit +
         (parts.length > 1 ? ' = ' + parts.map(function(p){ return p.l.short + ' ' + fmt1(p.q); }).join(' + ') : '');
-      var row = barRow((i + 1) + '. ' + name, x.q, rows[0].q, 'transparent', fmt1(x.q) + ' <small>กล่อง</small>', tip);
+      var row = barRow((i + 1) + '. ' + name, x.q, rows[0].q, 'transparent', fmt1(x.q) + ' <small>' + esc(unit) + '</small>', tip);
       var fill = row.querySelector('.fill');
       fill.classList.add('stackbar');
       parts.forEach(function(p){
@@ -2589,7 +2593,7 @@
       body.innerHTML = '<tr><td colspan="' + (14 + FLOOR_LOCS.length) + '" class="table-note" style="padding:14px;white-space:normal">' + (other.length
         ? 'ไม่อยู่ในไฟล์ list (แจ้งความต้องการซื้อ) จึงไม่มีอัตราการใช้: ' + other.slice(0, 5).map(function(it){
             var total = centralQty(it); FLOOR_LOCS.forEach(function(l){ total += it.stock[l.id] ? it.stock[l.id].qty : 0; });
-            return '<b>' + esc(it.hospcode) + '</b> ' + esc((LM[it.hospcode] || {}).name || it.tradename) + ' · ยอดรวมใน รพ ' + fmt1(total) + ' กล่อง';
+            return '<b>' + esc(it.hospcode) + '</b> ' + esc((LM[it.hospcode] || {}).name || it.tradename) + ' · ยอดรวมใน รพ ' + fmt1(total) + ' ' + esc(stockUnit(it));
           }).join(' · ') + (other.length > 5 ? ' · … อีก ' + (other.length - 5) + ' รายการ' : '') + ' — ดูคงคลังและทำใบเสนอราคาได้ที่ปุ่ม "ทำใบเสนอราคา"'
         : state.mode === 'empty' ? 'ยังไม่มีข้อมูล — ลากไฟล์จาก HIS มาวาง' : 'ไม่พบรายการตามที่เลือก') + '</td></tr>';
       return;
@@ -2625,7 +2629,7 @@
     var box = document.getElementById('rate-detail');
     if(!r){ box.hidden = true; box.innerHTML = ''; return; }
     box.hidden = false;
-    var it = r.it, p = it.proc;
+    var it = r.it, p = it.proc, su = stockUnit(it);
     var max =Math.max(p.highrate, p.userate, p.lowrate, 1) * 1.1;
     function pos(v){ return (v / max * 100).toFixed(2) + '%'; }
     var markColor = r.status === 'normal' ? 'var(--good)' : r.status === 'low' ? 'var(--warning)' : 'var(--critical)';
@@ -2644,9 +2648,9 @@
       '</div>' +
       '<div class="rd-scale"><span style="left:0;transform:none">0</span><span style="left:' + pos(p.lowrate) + '">low ' + fmt1(p.lowrate) + '</span><span style="left:' + pos(p.highrate) + '">high ' + fmt1(p.highrate) + '</span></div>' +
       '<div class="rd-stock">' + LOCATIONS.map(function(l){
-        var s = it.stock[l.id]; return '<span>' + l.short + ' <b>' + fmt1(s ? s.qty : 0) + '</b> กล่อง</span>';
+        var s = it.stock[l.id]; return '<span>' + l.short + ' <b>' + fmt1(s ? s.qty : 0) + '</b> ' + esc(su) + '</span>';
       }).join('') + '<span>มูลค่ารวม <b>฿' + fmt(valueIn(it, LOCATIONS.map(function(l){ return l.id; }))) + '</b></span>' +
-      '<span>คลังยา ' + (isOut(it) ? OUT_PILL : '<b>' + fmt1(centralQty(it)) + '</b> กล่อง') + '</span>' +
+      '<span>คลังยา ' + (isOut(it) ? OUT_PILL : '<b>' + fmt1(centralQty(it)) + '</b> ' + esc(su)) + '</span>' +
       (it.plan ? '<span style="color:var(--critical)">แผนปี ' + (it.plan.year % 100) + ' ห้ามซื้อเกิน <b>' + fmt1(it.plan.qty) + '</b> กล่อง (฿' + fmt(it.plan.value) + ')</span>' : '') + '</div>';
     document.getElementById('rate-detail-close').addEventListener('click', function(){ state.rateSel = null; renderRates(); });
   }
@@ -2720,8 +2724,13 @@
   /* ชื่อหน่วยในไฟล์ HIS → หน่วยในรายการ dropdown ของ Template */
   var UNIT_TH = { 'tab':'เม็ด', 'tablet':'เม็ด', 'caps':'เม็ด', 'cap':'เม็ด', 'capsule':'เม็ด', 'sach':'ซอง', 'tube':'หลอด', 'cart':'หลอด',
     'bott':'ขวด', 'bottle':'ขวด', 'vial':'VIAL', 'amp':'AMP', 'bag':'BAG', 'syr':'SYRING', 'syringe':'SYRING', 'set':'SET',
-    'box':'กล่อง', 'pack':'กล่อง', 'gallon':'GALLON', 'piece':'ชิ้น', 'pcs':'ชิ้น' };
+    'box':'กล่อง', 'pack':'กล่อง', 'gallon':'GALLON', 'gall':'GALLON', 'piece':'ชิ้น', 'pcs':'ชิ้น' };
   function thaiUnit(u){ var k = String(u || '').trim().toLowerCase().replace(/\.$/, ''); return UNIT_TH[k] || String(u || '').trim(); }
+  /* หน่วยของจำนวนคงคลัง (คลังยา + ห้องจ่ายยา ÷ packsize): จาก unitname ในไฟล์คลังยา · ไม่มีในไฟล์คลังยา = หน่วยซื้อจาก Meditem แบบใบเสนอราคา (#66) */
+  function stockUnit(it){
+    var L = state.lookups, u = L && L.stockUnit && L.stockUnit[it.hospcode];
+    return u || quoteDefaults(it).unitP;
+  }
   function quoteDefaults(it){
     var L = state.lookups || { med:{}, unitOf:{}, unitCode:{} }, m = L.med[it.hospcode] || {};
     var pack = it.packsize || 1;
