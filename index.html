@@ -891,7 +891,7 @@
 
   /* VERSION: รุ่นที่ขึ้นหน้าจริง แสดงใต้ชื่อโปรแกรมและท้ายหน้า
      แก้ทุกครั้งที่ติด tag ออกรุ่นใหม่บน master (เช่น v2.0.1) ให้ตรงกับ tag */
-  var APP_VERSION = { tag:'v3.0.2', date:'14 ธ.ค. 2569' };
+  var APP_VERSION = { tag:'v3.0.3', date:'14 ธ.ค. 2569' };
 
   /* CREDIT: ห้ามลบหรือแก้ไข */
   var CREDIT = {
@@ -1809,7 +1809,7 @@
       Object.keys(memoSet.ry || {}).forEach(function(n){
         var r = memoSet.ry[n]; if(!r || !r.done) return;
         var k = ryKind(r);
-        add('ry', n, r, { 'เลขที่':k.r + '.' + r.rNo, 'เลขรับ (minpno)':n, 'วันที่':r.inspect || '', 'บริษัท':r.company || '', 'ตามใบ ย.':r.kNo ? k.y + '.' + r.kNo : '' });
+        add('ry', n, r, { 'เลขที่':k.r + '.' + r.rNo, 'เลขรับ (minpno)':n, 'วันที่':r.inspect || '', 'บริษัท':ryCo(n, r), 'ตามใบ ย.':r.kNo ? k.y + '.' + r.kNo : '' });
       });
       (memoSet.people || []).forEach(function(p){ add('person', p.id, p, { 'ชื่อ':p.name || '', 'ตำแหน่ง':p.pos || '' }); });
       add('setting', 'memo', { org:memoSet.org, planRef:memoSet.planRef || {}, pick:memoSet.pick || {}, rolesV:memoSet.rolesV || 0 },
@@ -4423,7 +4423,24 @@
   var RY_LINE = 'โรงพยาบาลราชวิถี 2 (รังสิต)  กลุ่มงานเภสัชกรรม  โทร   02-592-9550  ต่อ   70006', RY_LIST_MAX = 100;
   var ryState = { open:false, q:'', d:null, msg:'' }, ryTimer;
   /* note อาจต่อท้ายชื่อบริษัทด้วยเลขบิล: ตัดให้เหลือชื่อ (แก้ในช่องได้) */
-  function ryCompany(s){ return String(s || '').replace(/(จำกัด(\s*\(มหาชน\))?).*$/, '$1').replace(/\s*\b(bill|inv)\b.*$/i, '').trim(); }
+  /* ชื่อผู้จำหน่ายจาก PO_inven: company_dspname ว่างในการรับ 101 จึงมาจาก note ที่มีเลขบิลต่อท้าย ("… จำกัด Bill No.IV…")
+     ตัดหลัง "จำกัด" ตัวสุดท้ายของชื่อ · ห้างหุ้นส่วนจำกัด มีคำว่า จำกัด อยู่หน้าชื่อ จึงแยกคำหน้าออกก่อน แล้วตัดที่เลขบิล / เลขที่ / IV… / ย. แทน
+     (เดิมเหลือแค่ "ห้างหุ้นส่วนจำกัด" ใน รย. และรายงานเจ้าหนี้ · บั๊ก พี่โอม 14 ธ.ค. 69 · #67) */
+  var RY_PARTNER = /^(ห้างหุ้นส่วนจำกัด|หจก\.)\s*/;
+  function ryCompany(s){
+    var t = String(s || '').trim(), m = RY_PARTNER.exec(t), pre = m ? m[1] : '';
+    if(m) t = t.slice(m[0].length);
+    t = t.replace(/(จำกัด(\s*\(มหาชน\))?).*$/, '$1').replace(/\s*\b(bill|inv)\b.*$/i, '');
+    if(pre) t = t.replace(/\s*(\bno\b\.?|เลขที่|\b[A-Z]{1,4}\.?\s?\d{4,}|ย\.\s?\d).*$/i, '');
+    t = t.trim();
+    return pre ? pre + (t ? ' ' + t : '') : t;
+  }
+  /* รย. ที่บันทึกไว้ก่อนแก้ #67 มีชื่อแค่ "ห้างหุ้นส่วนจำกัด": ใช้ชื่อเต็มจาก PO_inven ที่นำเข้าอยู่แทน (ชื่อที่พิมพ์แก้เองคงไว้) */
+  function ryCo(no, r){
+    var c = String(r && r.company || '').trim();
+    if(c && !/^(ห้างหุ้นส่วนจำกัด|หจก\.?)$/.test(c)) return c;
+    var g = ryGroup(no); return g && g.company.length > c.length ? g.company : c;
+  }
   function ryIso(n){ var z = function(v){ return (v < 10 ? '0' : '') + v; }; return n ? Math.floor(n / 10000) + '-' + z(Math.floor(n / 100) % 100) + '-' + z(n % 100) : ''; }
   function ryGroups(){
     var by = {}, list = [];
@@ -4465,7 +4482,7 @@
   function ryPick(no){
     var g = ryGroup(no); if(!g) return;
     var saved = memoSet.ry && memoSet.ry[no];
-    if(saved){ ryState.d = JSON.parse(JSON.stringify(saved)); ryState.d.committee = memoSeats(ryState.d.committee); }
+    if(saved){ ryState.d = JSON.parse(JSON.stringify(saved)); ryState.d.committee = memoSeats(ryState.d.committee); ryState.d.company = ryCo(no, saved); }
     else {
       var iso = ryIso(g.date), key = ryKindKey(g).key, k = key === 'non' ? MEMO_KIND.non : MEMO_KIND.drug;
       ryState.d = { no:no, kind:key, rNo:memoNextNo(k.r, memoBE(iso)), rDate:'', kNo:'', kDate:'', company:g.company, bill:g.inv || '', billDate:'', inspect:iso,
@@ -4736,7 +4753,7 @@
   function crRow(no){
     var r = memoSet.ry[no], k = ryKind(r), g = ryGroup(no);
     var names = g ? ryRows(g, r).map(function(x){ return x.name; }) : (r.items || []);
-    return { no:no, k:k, memo:r.kNo ? k.k + '.' + r.kNo : '', company:r.company || '', bill:r.bill || '', ry:k.r + '.' + r.rNo, rNo:r.rNo,
+    return { no:no, k:k, memo:r.kNo ? k.k + '.' + r.kNo : '', company:ryCo(no, r), bill:r.bill || '', ry:k.r + '.' + r.rNo, rNo:r.rNo,
       total:g ? ryTotal(g, r) : (r.total == null ? null : r.total), items:names.join(', '), fine:'', fund:r.fund === 'budget' ? 'budget' : 'keep' };
   }
   function crSum(rows){ return Math.round(rows.reduce(function(a, x){ return a + (x.total || 0); }, 0) * 100) / 100; }

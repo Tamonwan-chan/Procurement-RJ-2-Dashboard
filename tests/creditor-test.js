@@ -164,5 +164,22 @@ let fails = 0; const ok = (c, m) => { console.log((c ? '  ✓ ' : '  ✗ ') + m)
       'สย.: total ordered so far per item (' + JSON.stringify([sv('P12'), sv('Q12'), sv('Q13')]) + ')');
     ok(sv('A15') === 'ตรวจรับครั้งที่ 1' && sv('D15') === 'รย.0012/2569' && sv('F15') === '10/11/2569' && sv('A16') === 'ตรวจรับครั้งที่ 2' && /^…/.test(sv('D16')), 'สย.: inspection rows from รย. citing this ขย. + blank row');
   }
+  /* #67: ห้างหุ้นส่วนจำกัด has "จำกัด" at the front, the name used to be cut to the prefix alone (made-up names) */
+  {
+    const rc = I.get('ryCompany');
+    ok(rc('ห้างหุ้นส่วนจำกัด ทดสอบฟาร์มา  Bill No.IV6800001') === 'ห้างหุ้นส่วนจำกัด ทดสอบฟาร์มา' && rc('ห้างหุ้นส่วนจำกัด ทดสอบฟาร์มา เลขที่ IV6800001') === 'ห้างหุ้นส่วนจำกัด ทดสอบฟาร์มา' &&
+      rc('ห้างหุ้นส่วนจำกัด ทดสอบ ฟาร์มา S06800209') === 'ห้างหุ้นส่วนจำกัด ทดสอบ ฟาร์มา' && rc('ห้างหุ้นส่วนจำกัด ทดสอบฟาร์มา IV6800001 ย.0039/2570') === 'ห้างหุ้นส่วนจำกัด ทดสอบฟาร์มา',
+      'ห้างหุ้นส่วนจำกัด: full name kept, bill number cut (#67)');
+    ok(rc('บริษัท ทดสอบ จำกัด Bill No.1234') === 'บริษัท ทดสอบ จำกัด' && rc('บริษัท ทดสอบ จำกัด (มหาชน) INV 55') === 'บริษัท ทดสอบ จำกัด (มหาชน)' && rc('บริษัท ทดสอบ ฟาร์มา จำกัด') === 'บริษัท ทดสอบ ฟาร์มา จำกัด',
+      'บริษัท … จำกัด names unchanged');
+    st.lookups.po.push({ no:'P005', date:20261106, company:'ห้างหุ้นส่วนจำกัด ทดสอบฟาร์มา Bill No.IV6800001', inv:'IV6800001', id:'X6', name:'DRUG EPSILON', qty:1, value:20 });
+    const ms5 = I.get('memoSet');
+    ms5.ry.P005 = Object.assign(rec('P005', '0013/2569', '0032/2570'), { company:'ห้างหุ้นส่วนจำกัด' });
+    ok(I.get('crRow')('P005').company === 'ห้างหุ้นส่วนจำกัด ทดสอบฟาร์มา', 'รย. saved with the cut name: creditor report uses the full name from PO_inven (#67)');
+    I.get('ryPick')('P005');
+    ok(I.get('ryState').d.company === 'ห้างหุ้นส่วนจำกัด ทดสอบฟาร์มา', 'reopening that รย. fills the full name (#67)');
+    ms5.ry.P005.company = 'หจก. ชื่อที่พิมพ์เอง';
+    ok(I.get('crRow')('P005').company === 'หจก. ชื่อที่พิมพ์เอง', 'a name typed by hand is kept');
+  }
   console.log(fails ? fails + ' failed' : 'all passed'); process.exit(fails ? 1 : 0);
 })().catch(e => { console.error(e); process.exit(1); });
