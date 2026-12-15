@@ -193,6 +193,19 @@ h.load({ inside:true }).then(function(p){
   jobs.push(Promise.resolve().then(function(){ return blobBytes(w, I.get('buildMemoK')({ no:'W009-70', series:'W', company:'บริษัท ทดสอบ จำกัด', lines:[] }, amtD)); })
     .then(function(buf){ AMT.files = unzip(buf); }, function(e){ AMT.err = e; }));
 
+  /* purchases over 100,000 / 500,000 (#68, v4.0): ขก. and the appointment order, samples ขก.0018/69, ขก.0076 and คำสั่งแต่งตั้ง; thresholds include the exact amount */
+  var OVER = {}, overD = function(total, no, date){
+    var d = memoData('other'); d.lines = [{ id:'T0001', name:'TEST ITEM 1', unit:'กล่อง', qty:100, price:total / 100, ref:210 }];
+    d.officer = 'b'; d.g = { no:no || '', date:date || '', ref:['a', 'b', 'c'], spec:['b', 'a', 'c'], buy:['c', 'b', 'a'] }; return d;
+  };
+  OVER.lv = [99999.99, 100000, 499999.99, 500000].map(function(v){ return I.get('overLv')({ total:v }); });
+  var overNon = overD(600000, '0076/2569', '2026-11-10'); overNon.fund = 'budget';
+  [['g100', 'G', 'W', overD(150000)], ['g500', 'G', 'W', overD(600000, '0076/2569', '2026-11-10')], ['gnon', 'G', 'WM', overNon],
+   ['o100', 'GO', 'W', overD(150000, '', '2026-11-10')], ['o500', 'GO', 'W', overD(600000, '', '2026-11-10')]].forEach(function(x){
+    jobs.push(Promise.resolve().then(function(){ return blobBytes(w, I.get('buildMemo' + x[1])({ no:x[2] + '013-70', series:x[2], company:'บริษัท ทดสอบ จำกัด', lines:[] }, x[3])); })
+      .then(function(buf){ OVER[x[0]] = unzip(buf); }, function(e){ OVER[x[0]] = { err:e }; }));
+  });
+
   return Promise.all(jobs).then(function(){
     Object.keys(GOT).forEach(function(name){
       var r = GOT[name]; scope = name;
@@ -370,6 +383,42 @@ h.load({ inside:true }).then(function(p){
     });
 
     /* "ใบที่ส่งออกแล้ว" search by memo number with the book name (#56, 25 Nov 2026) */
+    scope = 'ซื้อเกิน 100,000';
+    eq(OVER.lv.join(), '0,1,1,2', '100,000.00 and 500,000.00 exactly count as over');
+    ['g100', 'g500', 'gnon', 'o100', 'o500'].forEach(function(key){
+      scope = 'ซื้อเกิน 100,000 ' + key;
+      var f = OVER[key]; if(f.err){ ok(false, 'build threw: ' + (f.err.stack || f.err)); return; }
+      var P = parse(w, f).paras, big = key !== 'g100' && key !== 'o100', memo = key[0] === 'g';
+      ok(!!f['word/media/garuda.png'], 'Garuda image packed');
+      var rows = P.filter(function(x){ return /^\d\.\d .+\tตำแหน่ง/.test(x.text); }), heads = P.filter(function(x){ return /^\d\. คณะกรรมการ/.test(x.text); });
+      eq(heads.length, big ? 3 : 2, 'number of committees'); eq(rows.length, big ? 9 : 6, 'three people in each');
+      eq(rows.map(function(x){ return x.text.slice(0, 3); }).join(), '1.1,1.2,1.3,2.1,2.2,2.3' + (big ? ',3.1,3.2,3.3' : ''), 'members numbered by committee');
+      ok(rows.every(function(x, i){ return (i % 3 ? /\tกรรมการ$/ : /\tประธานกรรมการ$/).test(x.text); }), 'first member chairs');
+      ok(/ทดสอบหนึ่ง/.test(rows[0].text) && /ทดสอบสอง/.test(rows[3].text) && (!big || /ทดสอบสาม/.test(rows[6].text)), 'each committee keeps its own people');
+      ok(/ราคาอ้างอิง\) \(ภายใน 5 วันทำการ\) ประกอบด้วย$/.test(heads[0].text) && /คุณลักษณะเฉพาะ \(ภายใน 5 วันทำการ\) ประกอบด้วย$/.test(heads[1].text), 'committees 1 and 2 within 5 working days');
+      if(big) eq(heads[2].text, '3. คณะกรรมการซื้อโดยวิธีเฉพาะเจาะจง ประกอบด้วย', 'committee 3 only over 500,000');
+      else ok(!P.some(function(x){ return /คณะกรรมการซื้อโดยวิธี/.test(x.text); }), 'no purchase committee under 500,000');
+      var what = key === 'gnon' ? 'วัสดุเวชภัณฑ์ไม่ใช่ยา (เภสัช)' : 'ยา', money = big ? '600,000.00' : '150,000.00';
+      ok(P.some(function(x){ return x.text.indexOf('คุณลักษณะเฉพาะการจัดซื้อ' + what) === 0; }), 'second subject line names what is bought');
+      var b1 = find(P, memo ? /^ตามบันทึก/ : /^ด้วยโรงพยาบาล/);
+      ok(b1 && b1.text.indexOf('จัดซื้อ' + what + ' จำนวน 1 รายการ ในวงเงิน ' + money + ' บาท (') > 0, 'items and amount from the ภย.');
+      ok(b1 && b1.text.indexOf((key === 'gnon' ? 'ด้วยเงินงบประมาณ' : 'ด้วยเงินบำรุง') + 'ประจำปีงบประมาณ พ.ศ. 2570') > 0, 'funding source and fiscal year of the ภย. date');
+      if(memo){
+        ok(b1.text.indexOf('ที่ ' + (key === 'gnon' ? 'ภว' : 'ภย') + '.0104/2569 ลงวันที่ 27 ตุลาคม 2569 ผู้อำนวยการได้อนุมัติ') > 0, 'cites the ภย. number and date');
+        if(key === 'g100') ok(/^ที่ {5,}\/25\d\d\tวันที่ {6,}[ก-๙.]+ {3}25\d\d\t$/.test(find(P, /^ที่ /).text), 'blank number and day left to fill in');
+        else checkHead(P, 'ขก.0076/2569', /วันที่ {7}10 {3}พฤศจิกายน {3}2569\t/);
+        ok(!/\t$/.test(find(P, /^เรื่อง/).text), 'full first subject line has no tab (it made an empty dotted line in Word)');
+        var si = P.map(function(x){ return x.text; }).join('|');
+        ok(/\(นายทดสอบสอง     นามสกุลสอง\)\|\tเภสัชกรชำนาญการ\|\tเจ้าหน้าที่พัสดุ\|/.test(si), 'signed by the procurement officer');
+        ok(/\(นางสาวหัวหน้า   ทดสอบ\)\|\tเภสัชกรชำนาญการพิเศษ\|\tหัวหน้าเจ้าหน้าที่พัสดุ/.test(si), 'then the head of procurement');
+      } else {
+        ok(/^ที่ {5,}\/2569$/.test(find(P, /^ที่ /).text), 'order number left to fill in');
+        ok(/^\tสั่ง  ณ วันที่ {6,}พฤศจิกายน  พ\.ศ\. 2569$/.test(find(P, /สั่ง  ณ/).text), 'day of the order left to fill in');
+        ok(!!find(P, /กำหนดราคากลางให้เป็นไปตามหนังสือกรมบัญชีกลาง .*ว\.206/) && !!find(P, /กำหนดรายละเอียดคุณลักษณะเฉพาะให้แล้วเสร็จโดยเร็ว$/), 'duties of committees 1 and 2');
+        ok(!!find(P, /^\t\(นายผู้อำนวยการ   ทดสอบ\)$/), 'signed by the director');
+      }
+    });
+
     scope = 'history search';
     I.set('quoteHist', { slot:'_quotes', next:{}, docs:[
       { no:'W094-70', series:'W', company:'บริษัท เอ', date:'2026-11-20', lines:[{ id:'X1', name:'DRUG A' }], memo:{ kind:'drug', pNo:'0683/2569', kNo:'0032/2570', auto:{ p:false, k:false }, issued:{ p:{ no:'0683/2569' }, k:{ no:'0032/2570' } } } },
@@ -433,6 +482,33 @@ h.load({ inside:true }).then(function(p){
     eq(I.get('memoState').d.calls.length, 1, 'last batch removed');
     cb = mb.querySelector('[data-f="inst"]'); cb.checked = false; fire(cb, 'change');
     ok(!mb.querySelector('[data-cq]') && I.get('qFind')('W097-70').memo.calls.length === 1, 'unticking hides the table, batches kept');
+
+    /* ขก. section on the memo screen (#68): appears at 100,000, third committee at 500,000, copy button, kept with the quote, people remembered for the next one */
+    scope = 'memo screen ขก.';
+    I.get('quoteHist').docs.push({ no:'W098-70', series:'W', company:'บริษัท ทดสอบ จำกัด', date:'2026-12-15', lines:[{ id:'X6', name:'DRUG F', qty:999, price:100 }] },
+      { no:'W099-70', series:'W', company:'บริษัท ทดสอบ จำกัด', date:'2026-12-15', lines:[{ id:'X7', name:'DRUG G', qty:2000, price:100 }] });
+    I.get('memoOpen')('W098-70');
+    var ov = function(sel){ return mb.querySelector('#memo-over ' + sel); };
+    ok(!!mb.querySelector('#memo-over') && !ov('*'), '99,900: no ขก. section');
+    var qx = mb.querySelector('[data-l="qty"][data-i="0"]'); qx.value = '1000'; fire(qx, 'input');
+    ok(!!ov('[data-act="g-memo"]') && !!ov('[data-act="g-order"]') && !ov('[data-gw="buy.0"]'), '100,000 typed: section appears with 2 committees');
+    ok(mb.contains(qx), 'the box being typed in is not redrawn');
+    qx.value = '5000'; fire(qx, 'input'); ok(!!ov('[data-gw="buy.0"]'), '500,000: third committee');
+    ok(/ไม่ครบ 3 คน/.test(ov('#memo-over-warn').textContent) && /ยังไม่ได้ส่งออก ภย\./.test(ov('#memo-over-warn').textContent), 'warns: committees empty, ภย. not exported');
+    ['a', 'b', 'c'].forEach(function(id, i){ var s1 = ov('[data-gw="ref.' + i + '"]'); s1.value = id; fire(s1, 'change'); });
+    ov('[data-act="g-copy"]').click();
+    ok(ov('[data-gw="spec.1"]').value === 'b' && ov('[data-gw="buy.2"]').value === 'c', 'copy button fills the other committees');
+    ok(!/ไม่ครบ 3 คน/.test(ov('#memo-over-warn').textContent), 'warning gone once filled');
+    var gn = ov('[data-gf="no"]'); gn.value = 'ขก.77/2569'; fire(gn, 'input');
+    var saved = [], keepSave = I.get('saveBlob'); I.set('saveBlob', function(b, n){ saved.push(n); });
+    ov('[data-act="g-memo"]').click(); ov('[data-act="g-order"]').click(); I.set('saveBlob', keepSave);
+    ok(/^ขก0077-2569 ภย\S+ DRUG\.docx$/.test(saved[0]), 'ขก. file name: ' + saved[0]);
+    ok(/^คำสั่งแต่งตั้งกรรมการ ภย\S+ DRUG\.docx$/.test(saved[1]), 'order file name: ' + saved[1]);
+    var mg = I.get('qFind')('W098-70').memo.g;
+    ok(mg.no === '0077/2569' && mg.issued && mg.oIssued && mg.ref.join() === 'a,b,c', 'number padded, export and people kept with the quote');
+    ok(/✓ ขก\. ส่งออกแล้ว/.test(ov('#memo-over-warn').textContent), 'export shown on the screen');
+    I.get('memoOpen')('W099-70');
+    ok(ov('[data-gw="ref.0"]').value === 'a' && ov('[data-gf="no"]').value === '', 'next purchase: same people, no number carried over');
 
     /* ค้นหาเอกสาร (พี่โอม 1 ธ.ค. 69 · ข้อ 2.56): one row per item, memo numbers, batches, รย., read-only */
     scope = 'document search';
