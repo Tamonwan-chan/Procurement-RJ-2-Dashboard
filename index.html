@@ -3430,11 +3430,12 @@
   }
 
   /* ---- ข้อมูลในบันทึก ---- */
-  function memoLastPrice(id){
+  function memoLastRow(id){
     var best = null;
     (state.lookups && state.lookups.po || []).forEach(function(r){ if(r.id === id && r.price > 0 && (!best || (r.date || r.ym * 100) >= (best.date || best.ym * 100))) best = r; });
-    return best ? best.price : '';
+    return best;
   }
+  function memoLastPrice(id){ var r = memoLastRow(id); return r ? r.price : ''; }
   /* ชื่อรายการในตาราง ภย. / ขย. / ย.: GENERIC ความแรง (ชื่อการค้า) ตัวพิมพ์ใหญ่ ตามแบบ ภย.0616 — พี่โอม (ข้อ 2.32 ข้อ 6 · ข้อ 26)
      ชื่อสามัญ + ความแรงจาก DrugCatNow: ยาผสมจับคู่ตัวยากับความแรงตามลำดับ " + " แล้วคั่นด้วย " + " (ERGOTAMINE TARTRATE 1 MG + CAFFEINE 100 MG (TOFAGO) · พี่โอมตอบข้อ 26 18 พ.ย. 69 · ไม่ตัดชื่อวัคซีน)
      จำนวนไม่เท่ากัน = ชื่อสามัญทั้งหมดตามด้วยความแรงทั้งก้อน · ไม่มี generic (เวชภัณฑ์มิใช่ยา) = '' → ใช้ชื่อเดิม · พี่โอมแก้ในช่องได้ก่อนส่งออก */
@@ -3741,6 +3742,71 @@
       wPara(wRun('\t' + (memoSign(dir) || 'ผู้อำนวยการ' + hosp)), { tabs:[['center', 4962]] });
     return docxBlob(body, gr, { top:709, right:1133, bottom:567, left:1701 });
   }
+  /* ---- ภ.พิเศษ รายงานคณะกรรมการกำหนดราคากลาง (#68 · ตัวอย่าง 0018 ภ.พิเศษ/2569 ราคาตามประกาศ · 0042 ภ.พิเศษ/2569 ราคาซื้อครั้งหลังสุด) ----
+     ที่มาเลือกรายรายการ (ข้อ 61) ตั้งต้นตามกติกา ขย. ข้อ 3: มีราคากลาง = ประกาศ ไม่มี = ราคาซื้อครั้งหลังสุด ยอดรวมจึงเท่า ขย. ข้อ 3 (ข้อ 59)
+     เลข ย. ของครั้งหลังสุด: จากใบ รย. ที่ออกในโปรแกรม ไม่มี = พิมพ์เอง · วันที่ใน PO_inven เป็นวันรับของ ไม่ใช่วันที่ใบสั่งซื้อ จึงแสดงบนหน้าจอเท่านั้น ไม่พิมพ์ลงเอกสาร (ข้อ 58, 85) */
+  var PP_SRC = [['ref', 'ประกาศราคากลาง · ม.4 (3)'], ['last', 'ซื้อครั้งหลังสุด · ม.4 (5)']];
+  function ppSrc(l){
+    var has = { ref:+l.ref > 0, last:+l.last > 0 };
+    return has[l.ppSrc] ? l.ppSrc : has.ref ? 'ref' : has.last ? 'last' : '';
+  }
+  function ppPrice(l){ var s = ppSrc(l); return s ? +l[s] : +l.price || 0; }
+  function ppSum(lines){ return Math.round(lines.reduce(function(s, l){ return s + (+l.qty || 0) * ppPrice(l); }, 0) * 100) / 100; }
+  function ppNoClean(v){ return memoPadNo(String(v || '').replace(/ภ\.?\s*พิเศษ/, '').replace(/\s+/g, '').replace(/^[ก-๙]+\.?/, '')); }
+  /* ใบสั่งซื้อครั้งหลังสุดของรายการ: { no, date } ที่จะพิมพ์ + recv วันรับของจาก PO_inven (บอกบนหน้าจอ) · ช่องที่พิมพ์เองชนะ */
+  function ppOrder(l){
+    var row = memoLastRow(l.id), rec = row && memoSet.ry && memoSet.ry[row.no], no = '', date = '';
+    if(rec && rec.kNo){
+      no = ppNoClean(rec.kNo);
+      var m = /^(\d+)(?:\.(\d+))?(\/\d{4})$/.exec(no), base = m ? m[1] + m[3] : no;
+      (quoteHist && quoteHist.docs || []).forEach(function(q){
+        var mm = q.memo; if(!mm || String(mm.kNo || '').trim() !== base || (mm.kind || memoKindRule(q)) !== (rec.kind || 'drug')) return;
+        date = (m && m[2] ? ((mm.calls || [])[m[2] - 1] || {}).date : mm.yDate) || date;
+      });
+    }
+    return { no:l.ppNo != null ? l.ppNo : no, date:l.ppDate != null ? l.ppDate : date, recv:row && row.date ? ryIso(row.date) : '', ym:row ? row.ym : 0 };
+  }
+  function ppSourceText(d, k){
+    var by = { ref:[], last:[], '':[] }; d.lines.forEach(function(l){ by[ppSrc(l)].push(l); });
+    var total = ppSum(d.lines), seen = {}, orders = [];
+    by.last.forEach(function(l){
+      var o = ppOrder(l), s = 'เลขที่ ' + k.y + '.' + (ppNoClean(o.no) || '........................') + ' ลงวันที่ ' + (memoDateTh(o.date) || '........................');
+      if(!seen[s]){ seen[s] = 1; orders.push(s); }
+    });
+    var T = { ref:'ราคาตามประกาศราคากลางของคณะกรรมการพัฒนาระบบยาแห่งชาติ เรื่อง กำหนดราคากลาง ประกาศ ณ วันที่ ' + (memoDateTh(d.g.ppAnn) || '........................'),
+      last:'ราคาที่เคยซื้อหรือจ้างครั้งหลังสุดภายในระยะเวลาสองปีงบประมาณ โดยใช้ราคาอ้างอิงจากใบสั่งซื้อ ' + (orders.length > 1 ? orders.slice(0, -1).join(', ') + ' และ' : '') + orders[orders.length - 1] };
+    var W = { ref:['(1)\u00a0-\u00a0(2)', '(3)'], last:['(1)\u00a0-\u00a0(4)', '(5)'] }, used = ['ref', 'last'].filter(function(s){ return by[s].length; }), end = 'กำหนดราคากลาง เป็นเงิน ' + fmt2(total) + ' บาท (' + bahtText(total) + ') ตามแบบบก.06 ที่แนบมาพร้อมนี้';
+    if(used.length === 1 && !by[''].length) return 'เนื่องจากไม่มีราคาตามมาตรา 4 ' + W[used[0]][0] + ' จึงใช้ราคาตามมาตรา 4 ' + W[used[0]][1] + ' ' + T[used[0]] + ' ' + end;
+    /* หลายที่มาในเรื่องเดียว: ตัวอย่างไม่มี ใช้ถ้อยคำเดิมต่อกัน บอกจำนวนรายการและเงินของแต่ละที่มา (ข้อ 84) · ไม่มีทั้งราคากลางและราคาซื้อ = เว้นให้เติมที่มาเอง */
+    return used.map(function(s, i){
+      var n = 'จำนวน ' + by[s].length + ' รายการ ', m = ' เป็นเงิน ' + fmt2(ppSum(by[s])) + ' บาท ';
+      return i ? 'และรายการที่ไม่มีราคาตามมาตรา 4 ' + W[s][0] + ' ' + n + 'ใช้ราคาตามมาตรา 4 ' + W[s][1] + ' ' + T[s] + m
+        : 'เนื่องจากไม่มีราคาตามมาตรา 4 ' + W[s][0] + ' จึงใช้ราคาตามมาตรา 4 ' + W[s][1] + ' ' + T[s] + ' ' + n + m.slice(1);
+    }).join('') + (by[''].length ? (used.length ? 'และ' : '') + 'รายการที่ใช้ราคาจาก ................................................ จำนวน ' + by[''].length + ' รายการ เป็นเงิน ' + fmt2(ppSum(by[''])) + ' บาท ' : '') + (used.length || by[''].length ? 'รวม' : '') + end;
+  }
+  function buildMemoPP(doc, d){
+    var k = memoKindOf(doc), t = memoTotals(d), g = d.g || {}, dir = memoPerson(d.director), hosp = memoSet.org.hosp, n = d.lines.length, J = { first:1418, before:120, jc:'thaiDistribute' };
+    var no = ppNoClean(g.ppNo).split('/'), DOTS = '...............................................', C = [['center', 6400]];
+    var src = ppSourceText(d, k), long = src.length > 330 || k === MEMO_KIND.non;   /* หลายที่มา / หลายใบสั่งซื้อ: ขอบบน-ล่างแคบลงแบบ ขก. ให้ลายเซ็นอยู่หน้าเดียวกับเนื้อหา */
+    var body = memoHead('คณะกรรมการกำหนดราคากลาง (ราคาอ้างอิง) กลุ่มงานเภสัชกรรม', (no[0] || '           ') + ' ภ.พิเศษ/' + (no[1] || memoBE(g.ppDate)),
+        g.ppDate ? memoDateTh(g.ppDate) : '     ' + memoMonthTh(''), 'รายงานกำหนดราคากลาง (ราคาอ้างอิง) ' + k.what + ' จำนวน ' + n + ' รายการ') +
+      wPara(wRun('ตามบันทึก' + memoSet.org.dept + ' ' + hosp + ' ที่ ' + k.p + '.' + memoPadNo(d.pNo) + ' ลงวันที่ ' + memoDateTh(d.pDate) + ' ผู้อำนวยการได้อนุมัติให้ดำเนินการจัดซื้อ' + k.what +
+        ' จำนวน ' + n + ' รายการ ในวงเงิน ' + fmt2(t.total) + ' บาท (' + bahtText(t.total) + ') ' + overFund(d) + ' นั้น'), J) +
+      wPara(wRun('คณะกรรมการฯ ได้ดำเนินการจัดทำราคากลาง (ราคาอ้างอิง) ' + k.what + ' จำนวน ' + n + ' รายการ โดยถือปฏิบัติตามมาตรา 4 (1) – (6) แห่งพระราชบัญญัติการจัดซื้อจัดจ้างและการบริหารพัสดุภาครัฐ พ.ศ. 2560 ' +
+        'และหนังสือกรมบัญชีกลาง ด่วนที่สุดที่ กค 0433.2/ว 206 ลงวันที่ 1 พฤษภาคม 2562 เรื่อง คู่มือแนวทางการประกาศรายละเอียดข้อมูลราคากลางและการคำนวณราคากลางเกี่ยวกับการจัดซื้อจัดจ้างของหน่วยงานของรัฐ ' +
+        'โดยแหล่งที่มาของราคากลาง (ราคาอ้างอิง) ในครั้งนี้ ' + src), J) +
+      wPara(wRun('จึงเรียนมาเพื่อขอได้โปรดพิจารณาอนุมัติราคากลาง (ราคาอ้างอิง) ด้วย จะเป็นพระคุณ'), { first:1418, before:120 }) +
+      [0, 1, 2].map(function(i){
+        var p = memoPerson((g.ref || [])[i]);
+        return wPara(wRun('(ลงชื่อ) ......................................\t' + (i ? 'กรรมการ' : 'ประธานกรรมการ')), { left:4280, right:-181, tabs:[['left', 7400]], before:long ? 360 : i ? 440 : 480, keep:1 }) +
+          wPara(wRun('\t(' + (p ? p.name : DOTS) + ')'), { tabs:C, keep:1 });
+      }).join('') +
+      wPara(wRun('\tทราบ ดำเนินการ'), { tabs:C, before:long ? 300 : 480, keep:1 }) +
+      wPara(wRun('\tลงนาม.....................................................'), { tabs:C, before:360, keep:1 }) +
+      wPara(wRun('\t(' + (dir ? dir.name : DOTS) + ')'), { tabs:C, keep:1 }) +
+      wPara(wRun('\t' + (memoSign(dir) || 'ผู้อำนวยการ' + hosp)), { tabs:C });
+    return docxBlob(body, memoSet.garuda, long ? { top:851, right:1440, bottom:567, left:1440 } : null);
+  }
   function buildMemoK(doc, d){
     var k = memoKindOf(doc), t = memoTotals(d), fy = memoFY(d.kDate || d.pDate), n = d.lines.length, I = { left:0, first:1418, jc:'thaiDistribute' };
     var off = memoPerson(d.officer), head = memoPerson(d.supHead), ex = memoPerson(d.exec), dir = memoPerson(d.director);   /* ลงนามช่อง หัวหน้าเจ้าหน้าที่พัสดุ */
@@ -3986,7 +4052,9 @@
   function overSeed(g, pick){
     g = g || {}; pick = pick || {};
     function seats(x){ var c = g[x] || pick[x] || []; return [0, 1, 2].map(function(i){ return memoPerson(c[i]) ? c[i] : ''; }); }
-    return { no:g.no || '', date:g.date || '', ref:seats('ref'), spec:seats('spec'), buy:seats('buy'), issued:g.issued || null, oIssued:g.oIssued || null };
+    return { no:g.no || '', date:g.date || '', ref:seats('ref'), spec:seats('spec'), buy:seats('buy'), issued:g.issued || null, oIssued:g.oIssued || null,
+      /* ภ.พิเศษ: วันที่ประกาศตั้งต้น = ครั้งล่าสุดที่ใส่ไว้ เฉพาะเมื่อใบราคากลางใน Template ยังเป็นฉบับเดิม (ฉบับใหม่ = ต้องใส่วันที่ใหม่) */
+      ppNo:g.ppNo || '', ppDate:g.ppDate || '', ppAnn:g.ppAnn || (pick.ppAnn && (pick.ppSheet || '') === ppSheet() ? pick.ppAnn : ''), ppIssued:g.ppIssued || null };
   }
   function overPIssued(d){ var x = d.issued && d.issued.p; return !!(x && x.no === String(d.pNo).trim()); }
   function overWarn(d){
@@ -4028,25 +4096,66 @@
       '<div class="table-note" id="memo-over-warn" style="margin:8px 0 0">' + overWarnHtml(d) + '</div>' +
       '<div class="table-tools" style="margin:10px 0 0"><button type="button" class="btn-solid" data-act="g-memo">ส่งออก ขก. (.docx)</button>' +
         '<button type="button" class="btn-solid" data-act="g-order">ส่งออกคำสั่งแต่งตั้ง (.docx)</button>' +
-        '<span class="table-note" style="margin:0">คำสั่งแต่งตั้ง: เลขที่และวันที่สั่งเว้นไว้เติมตอนผู้อำนวยการลงนาม</span></div>';
+        '<span class="table-note" style="margin:0">คำสั่งแต่งตั้ง: เลขที่และวันที่สั่งเว้นไว้เติมตอนผู้อำนวยการลงนาม</span></div>' + ppHtml(d);
+  }
+  /* ---- ภ.พิเศษ: ที่มาราคากลางรายรายการ ---- */
+  function ppSheet(){ var r = refRows()[0]; return r ? r.sheet : ''; }
+  function ppWarnHtml(d){
+    var w = [], g = d.g, k = memoKindOf(memoDoc()), t = memoTotals(d), fy = memoFY(d.pDate), src = d.lines.map(ppSrc);
+    function names(f){ return d.lines.filter(f).map(function(l){ return l.name; }).join(', '); }
+    if(src.indexOf('ref') >= 0 && !g.ppAnn) w.push('ยังไม่ได้ใส่วันที่ประกาศราคากลาง');
+    var miss = names(function(l){ var o = ppOrder(l); return ppSrc(l) === 'last' && !(String(o.no).trim() && o.date); });
+    if(miss) w.push('ยังไม่มีเลขหรือวันที่ใบสั่งซื้อครั้งหลังสุด: ' + miss);
+    var old = names(function(l){ var o = ppOrder(l); return ppSrc(l) === 'last' && (o.date || o.recv) && memoFY(o.date || o.recv) < fy - 2; });
+    if(old) w.push('ซื้อครั้งหลังสุดเกิน 2 ปีงบประมาณ ใช้มาตรา 4 (5) ไม่ได้: ' + old);
+    var none = names(function(l){ return !ppSrc(l); });
+    if(none) w.push('ไม่มีทั้งราคากลางและราคาซื้อครั้งหลังสุด (ใช้ราคาที่ขอซื้อ เว้นที่มาไว้เติมเอง): ' + none);
+    if(Math.abs(ppSum(d.lines) - t.ref) > 0.004) w.push('ราคากลางรวมไม่เท่า ' + k.k + '. ข้อ 3 (฿' + fmt2(t.ref) + ')');
+    if(g.ppDate && d.pDate && g.ppDate < d.pDate) w.push('วันที่ ภ.พิเศษ อยู่ก่อนวันที่ ' + k.p + '.');
+    var x = g.ppIssued;
+    return (x ? esc('✓ ภ.พิเศษ ส่งออกแล้ว ' + isoShortTh(String(x.at || '').slice(0, 10)) + (x.by ? ' · ' + x.by : '')) + '<br>' : '') + (w.length ? '<b class="pt-up">' + w.map(esc).join(' · ') + '</b>' : '');
+  }
+  function ppHtml(d){
+    var g = d.g, k = memoKindOf(memoDoc()), sheet = ppSheet(), anyRef = d.lines.some(function(l){ return ppSrc(l) === 'ref'; });
+    return '<div class="memo-step">' + (d.inst ? '6' : '5') + '. ภ.พิเศษ รายงานคณะกรรมการกำหนดราคากลาง</div>' +
+      '<div class="table-tools"><label class="q-field">ภ.พิเศษ เลขที่ <input class="q-in" data-gf="ppNo" value="' + esc(g.ppNo) + '" style="width:100px" placeholder="เว้นไว้เติมได้"></label>' +
+        '<label class="q-field">วันที่ <input class="q-in" type="date" data-gf="ppDate" value="' + esc(g.ppDate) + '"></label>' +
+        (anyRef ? '<label class="q-field">ประกาศราคากลาง ณ วันที่ <input class="q-in" type="date" data-gf="ppAnn" value="' + esc(g.ppAnn) + '"></label>' : '') +
+        '<span class="table-note" style="margin:0">ผู้ลงนาม = คณะกรรมการกำหนดราคากลางข้อ 1 ข้างบน และผู้อำนวยการ' + (anyRef ? ' · วันที่ประกาศจำครั้งล่าสุดที่ใส่ไว้' + (sheet ? ' (ราคาในตารางมาจากใบ "' + esc(sheet) + '")' : '') : '') + '</span></div>' +
+      '<div class="table-scroll" data-keep="pp"><table><thead><tr><th>รายการ</th><th>ที่มาราคากลาง</th><th>ราคากลางต่อหน่วย</th><th>รวมเป็นเงิน</th><th>ใบสั่งซื้อครั้งหลังสุด</th></tr></thead><tbody>' +
+      d.lines.map(function(l, i){
+        var s = ppSrc(l), o = s === 'last' ? ppOrder(l) : null;
+        return '<tr><td>' + esc(l.name) + '</td><td><select class="search field-select" data-pps="' + i + '" aria-label="ที่มาราคากลาง ' + esc(l.name) + '">' +
+            (s ? '' : '<option value="">ไม่มีราคาอ้างอิง</option>') + PP_SRC.map(function(x){ return '<option value="' + x[0] + '"' + (x[0] === s ? ' selected' : '') + (+l[x[0]] > 0 ? '' : ' disabled') + '>' + x[1] + '</option>'; }).join('') + '</select></td>' +
+          '<td class="mono">' + fmt2(ppPrice(l)) + '</td><td class="mono">' + fmt2(ppSum([l])) + '</td>' +
+          '<td>' + (o ? '<label class="q-field">' + k.y + '. <input class="q-in" data-ppl="ppNo" data-i="' + i + '" value="' + esc(o.no) + '" style="width:100px" placeholder="0817/2569"></label> ' +
+            '<label class="q-field">ลงวันที่ <input class="q-in" type="date" data-ppl="ppDate" data-i="' + i + '" value="' + esc(o.date) + '"></label>' +
+            (o.recv ? '<br><small>PO_inven: รับของ ' + isoShortTh(o.recv) + ' (ไม่ใช่วันที่ใบสั่งซื้อ)</small>' : '') : '–') + '</td></tr>';
+      }).join('') +
+      '<tr><td colspan="3" style="text-align:right">ราคากลางรวม</td><td class="mono"><b>' + fmt2(ppSum(d.lines)) + '</b></td><td></td></tr></tbody></table></div>' +
+      '<div class="table-note" id="memo-pp-warn" style="margin:8px 0 0">' + ppWarnHtml(d) + '</div>' +
+      '<div class="table-tools" style="margin:10px 0 0"><button type="button" class="btn-solid" data-act="g-pp">ส่งออก ภ.พิเศษ (.docx)</button></div>';
   }
   function overDraw(force){
     var el = document.getElementById('memo-over'), d = memoState.d; if(!el || !d) return;
-    var key = [overLv(memoTotals(d)), d.lines.length, !!d.inst, d.pNo].join('|');
+    var key = [overLv(memoTotals(d)), d.lines.length, !!d.inst, d.pNo, d.lines.map(function(l){ return [l.id, l.name, l.qty, l.price, l.ref, l.last].join('~'); }).join('^')].join('|');
     if(force || el.getAttribute('data-key') !== key){ el.innerHTML = overHtml(d); el.setAttribute('data-key', key); }
-    else { var w = document.getElementById('memo-over-warn'); if(w) w.innerHTML = overWarnHtml(d); }
+    else { var w = document.getElementById('memo-over-warn'); if(w) w.innerHTML = overWarnHtml(d); w = document.getElementById('memo-pp-warn'); if(w) w.innerHTML = ppWarnHtml(d); }
   }
   function overExport(which){
     var doc = memoDoc(), d = memoState.d; if(!doc || !d || !overLv(memoTotals(d))) return;
-    var g = d.g, k = memoKindOf(doc), order = which === 'order', say = function(m){ memoState.msg = m; document.getElementById('memo-sum').innerHTML = memoSumHtml(); };
-    if(!overPIssued(d) && !window.confirm('ยังไม่ได้ส่งออก ' + k.p + '. ' + d.pNo + ' จากโปรแกรม\n' + (order ? 'คำสั่งแต่งตั้ง' : 'ขก.') + ' ใช้ข้อมูลจาก ' + k.p + '. นี้ ส่งออกต่อเลยไหม?')) return;
+    var g = d.g, k = memoKindOf(doc), order = which === 'order', pp = which === 'pp', what = order ? 'คำสั่งแต่งตั้ง' : pp ? 'ภ.พิเศษ' : 'ขก.', say = function(m){ memoState.msg = m; document.getElementById('memo-sum').innerHTML = memoSumHtml(); };
+    if(!overPIssued(d) && !window.confirm('ยังไม่ได้ส่งออก ' + k.p + '. ' + d.pNo + ' จากโปรแกรม\n' + what + ' ใช้ข้อมูลจาก ' + k.p + '. นี้ ส่งออกต่อเลยไหม?')) return;
     g.no = memoPadNo(String(g.no || '').replace(/^\s*ขก\.?\s*/, ''));
-    var blob, name = (order ? 'คำสั่งแต่งตั้งกรรมการ ' : 'ขก' + (g.no ? g.no.replace(/[\\\/:*?"<>|]/g, '-') : '') + ' ') + k.p + memoPadNo(d.pNo).replace('/', '-') + ' ' + memoSafeName(doc, d) + '.docx';
-    try{ blob = order ? buildMemoGO(doc, d) : buildMemoG(doc, d); }catch(err){ say('สร้างไฟล์ไม่สำเร็จ: ' + (err && err.message ? err.message : err)); return; }
+    if(pp){ g.ppNo = ppNoClean(g.ppNo); if(/^\d+$/.test(g.ppNo)) g.ppNo = memoPadNo(g.ppNo + '/' + memoBE(g.ppDate)); }
+    function fno(s){ return s ? s.replace(/[\\\/:*?"<>|]/g, '-') : ''; }
+    var blob, name = (order ? 'คำสั่งแต่งตั้งกรรมการ ' : pp ? 'ภ.พิเศษ' + fno(g.ppNo) + ' ' : 'ขก' + fno(g.no) + ' ') + k.p + memoPadNo(d.pNo).replace('/', '-') + ' ' + memoSafeName(doc, d) + '.docx';
+    try{ blob = order ? buildMemoGO(doc, d) : pp ? buildMemoPP(doc, d) : buildMemoG(doc, d); }catch(err){ say('สร้างไฟล์ไม่สำเร็จ: ' + (err && err.message ? err.message : err)); return; }
     saveBlob(blob, name);
-    g[order ? 'oIssued' : 'issued'] = { no:order ? '' : g.no, at:new Date().toISOString(), by:SH.by || '' };
+    g[order ? 'oIssued' : pp ? 'ppIssued' : 'issued'] = { no:order ? '' : pp ? g.ppNo : g.no, at:new Date().toISOString(), by:SH.by || '' };
     memoSet.pick = memoSet.pick || {}; var pg = memoSet.pick.g = memoSet.pick.g || {};
     overSets(d).forEach(function(x){ pg[x[0]] = g[x[0]].slice(); });   /* กรรมการชุดล่าสุด = ค่าเริ่มต้นใบถัดไป */
+    if(pp && g.ppAnn){ pg.ppAnn = g.ppAnn; pg.ppSheet = ppSheet(); }
     memoSaveSet(); memoKeep(); say('ส่งออกแล้ว: ' + name); overDraw(true);
   }
   function memoKeep(){
@@ -4464,6 +4573,7 @@
         return;
       }
       if(t.hasAttribute('data-cf')){ instField(t); return; }
+      if(t.hasAttribute('data-ppl')){ d.lines[Number(t.getAttribute('data-i'))][t.getAttribute('data-ppl')] = t.value; memoKeep(); overDraw(); return; }   /* ใบสั่งซื้อครั้งหลังสุด (ภ.พิเศษ) */
       if(t.hasAttribute('data-gf')){ d.g[t.getAttribute('data-gf')] = t.value; memoKeep(); overDraw(); return; }   /* ขก. (#68) */
       if(t.hasAttribute('data-f')){
         d[t.getAttribute('data-f')] = /^(days|yDays)$/.test(t.getAttribute('data-f')) ? (Number(t.value) || '') : t.value;
@@ -4501,6 +4611,7 @@
         var w = t.getAttribute('data-who');
         if(/^c\d$/.test(w)) d.committee[Number(w.slice(1))] = t.value; else d[w] = t.value;
         memoKeep(); document.getElementById('memo-sum').innerHTML = memoSumHtml(); overDraw();
+      } else if(t.hasAttribute('data-pps')){ d.lines[Number(t.getAttribute('data-pps'))].ppSrc = t.value; memoKeep(); overDraw(true);
       } else if(t.hasAttribute('data-gw')){
         var gw = t.getAttribute('data-gw').split('.'); d.g[gw[0]][Number(gw[1])] = t.value; memoKeep(); overDraw();
       } else if(t.hasAttribute('data-role')){
@@ -4535,7 +4646,7 @@
       else if(act === 'exp-c') memoExportCall(Number(b.getAttribute('data-ci')));
       else if(act === 'exp-sy') memoExportSy();
       else if(act === 'g-copy'){ var gg = memoState.d.g; gg.spec = gg.ref.slice(); gg.buy = gg.ref.slice(); memoKeep(); overDraw(true); }
-      else if(act === 'g-memo' || act === 'g-order') overExport(act.slice(2));
+      else if(act === 'g-memo' || act === 'g-order' || act === 'g-pp') overExport(act.slice(2));
       else if(act === 'call-add'){ memoState.d.calls.push(instNewCall(memoState.d)); memoKeep(); renderMemo(); }
       else if(act === 'call-del'){
         var cs = memoState.d.calls, last = cs[cs.length - 1];
