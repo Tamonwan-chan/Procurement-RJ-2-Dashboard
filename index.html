@@ -829,7 +829,7 @@
     <h2>รายการยา</h2>
     <span class="hint">เรียงตาม hospcode · ตามตัวกรองด้านบน</span>
   </header>
-  <p class="desc">ใช้ดูทะเบียนยาและ stock คงคลัง — จำนวนทุกห้องเป็นหน่วยที่คลังยานับ (unitname ในไฟล์ inventory_exp: กล่อง / ขวด / BAG …) · ราคาทุนต่อหน่วยนั้นจากไฟล์คลังยา (ถ้าไม่มีใช้ costrate × packsize)</p>
+  <p class="desc">ใช้ดูทะเบียนยาและ stock คงคลัง — จำนวนเป็นกล่องทุกห้อง · ราคาทุน/กล่องจากไฟล์คลังยา (ถ้าไม่มีใช้ costrate × packsize)</p>
   <div class="table-tools">
     <select class="search field-select" id="item-field" aria-label="ค้นหาในช่อง">
       <option value="all">ค้นหาทุกช่อง</option>
@@ -891,7 +891,7 @@
 
   /* VERSION: รุ่นที่ขึ้นหน้าจริง แสดงใต้ชื่อโปรแกรมและท้ายหน้า
      แก้ทุกครั้งที่ติด tag ออกรุ่นใหม่บน master (เช่น v2.0.1) ให้ตรงกับ tag */
-  var APP_VERSION = { tag:'v3.0.3', date:'14 ธ.ค. 2569' };
+  var APP_VERSION = { tag:'v3.0.4', date:'15 ธ.ค. 2569' };
 
   /* CREDIT: ห้ามลบหรือแก้ไข */
   var CREDIT = {
@@ -2593,7 +2593,7 @@
       body.innerHTML = '<tr><td colspan="' + (14 + FLOOR_LOCS.length) + '" class="table-note" style="padding:14px;white-space:normal">' + (other.length
         ? 'ไม่อยู่ในไฟล์ list (แจ้งความต้องการซื้อ) จึงไม่มีอัตราการใช้: ' + other.slice(0, 5).map(function(it){
             var total = centralQty(it); FLOOR_LOCS.forEach(function(l){ total += it.stock[l.id] ? it.stock[l.id].qty : 0; });
-            return '<b>' + esc(it.hospcode) + '</b> ' + esc((LM[it.hospcode] || {}).name || it.tradename) + ' · ยอดรวมใน รพ ' + fmt1(total) + ' ' + esc(stockUnit(it));
+            return '<b>' + esc(it.hospcode) + '</b> ' + esc((LM[it.hospcode] || {}).name || it.tradename) + ' · ยอดรวมใน รพ ' + fmt1(total) + ' กล่อง';
           }).join(' · ') + (other.length > 5 ? ' · … อีก ' + (other.length - 5) + ' รายการ' : '') + ' — ดูคงคลังและทำใบเสนอราคาได้ที่ปุ่ม "ทำใบเสนอราคา"'
         : state.mode === 'empty' ? 'ยังไม่มีข้อมูล — ลากไฟล์จาก HIS มาวาง' : 'ไม่พบรายการตามที่เลือก') + '</td></tr>';
       return;
@@ -2629,7 +2629,7 @@
     var box = document.getElementById('rate-detail');
     if(!r){ box.hidden = true; box.innerHTML = ''; return; }
     box.hidden = false;
-    var it = r.it, p = it.proc, su = stockUnit(it);
+    var it = r.it, p = it.proc;
     var max =Math.max(p.highrate, p.userate, p.lowrate, 1) * 1.1;
     function pos(v){ return (v / max * 100).toFixed(2) + '%'; }
     var markColor = r.status === 'normal' ? 'var(--good)' : r.status === 'low' ? 'var(--warning)' : 'var(--critical)';
@@ -2648,9 +2648,9 @@
       '</div>' +
       '<div class="rd-scale"><span style="left:0;transform:none">0</span><span style="left:' + pos(p.lowrate) + '">low ' + fmt1(p.lowrate) + '</span><span style="left:' + pos(p.highrate) + '">high ' + fmt1(p.highrate) + '</span></div>' +
       '<div class="rd-stock">' + LOCATIONS.map(function(l){
-        var s = it.stock[l.id]; return '<span>' + l.short + ' <b>' + fmt1(s ? s.qty : 0) + '</b> ' + esc(su) + '</span>';
+        var s = it.stock[l.id]; return '<span>' + l.short + ' <b>' + fmt1(s ? s.qty : 0) + '</b> กล่อง</span>';
       }).join('') + '<span>มูลค่ารวม <b>฿' + fmt(valueIn(it, LOCATIONS.map(function(l){ return l.id; }))) + '</b></span>' +
-      '<span>คลังยา ' + (isOut(it) ? OUT_PILL : '<b>' + fmt1(centralQty(it)) + '</b> ' + esc(su)) + '</span>' +
+      '<span>คลังยา ' + (isOut(it) ? OUT_PILL : '<b>' + fmt1(centralQty(it)) + '</b> กล่อง') + '</span>' +
       (it.plan ? '<span style="color:var(--critical)">แผนปี ' + (it.plan.year % 100) + ' ห้ามซื้อเกิน <b>' + fmt1(it.plan.qty) + '</b> กล่อง (฿' + fmt(it.plan.value) + ')</span>' : '') + '</div>';
     document.getElementById('rate-detail-close').addEventListener('click', function(){ state.rateSel = null; renderRates(); });
   }
@@ -2726,7 +2726,8 @@
     'bott':'ขวด', 'bottle':'ขวด', 'vial':'VIAL', 'amp':'AMP', 'bag':'BAG', 'syr':'SYRING', 'syringe':'SYRING', 'set':'SET',
     'box':'กล่อง', 'pack':'กล่อง', 'gallon':'GALLON', 'gall':'GALLON', 'piece':'ชิ้น', 'pcs':'ชิ้น' };
   function thaiUnit(u){ var k = String(u || '').trim().toLowerCase().replace(/\.$/, ''); return UNIT_TH[k] || String(u || '').trim(); }
-  /* หน่วยของจำนวนคงคลัง (คลังยา + ห้องจ่ายยา ÷ packsize): จาก unitname ในไฟล์คลังยา · ไม่มีในไฟล์คลังยา = หน่วยซื้อจาก Meditem แบบใบเสนอราคา (#66) */
+  /* หน่วยของจำนวนคงคลัง (คลังยา + ห้องจ่ายยา ÷ packsize): จาก unitname ในไฟล์คลังยา · ไม่มีในไฟล์คลังยา = หน่วยซื้อจาก Meditem แบบใบเสนอราคา (#66)
+     ใช้เฉพาะหน้าชี้แจงคงคลัง (คงคลัง 10 อันดับ) · หน้าที่ใช้สั่งซื้อ (อัตราการใช้ยา / รายการยา) มองเป็น "กล่อง" ตามเดิม — พี่โอมตอบ 15 ธ.ค. 69 (ข้อ 2.70) */
   function stockUnit(it){
     var L = state.lookups, u = L && L.stockUnit && L.stockUnit[it.hospcode];
     return u || quoteDefaults(it).unitP;

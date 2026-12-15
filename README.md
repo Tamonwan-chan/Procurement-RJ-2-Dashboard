@@ -22,7 +22,7 @@ Designed & Developed by ภญ.ธมลวรรณ จันทร์แก้
 
 - ลากไฟล์ที่ export จาก HIS มาวางได้หลายไฟล์พร้อมกัน โปรแกรมจำประเภทไฟล์จากหัวคอลัมน์ (ไม่ต้องตั้งชื่อไฟล์ให้ตรง)
 - จำข้อมูลนำเข้าครั้งล่าสุดของแต่ละไฟล์ไว้ในเบราว์เซอร์ (IndexedDB) — ไฟล์ที่ไม่ได้นำเข้าใหม่จะใช้ข้อมูลเดิม ข้อมูลอยู่เฉพาะเครื่อง/เบราว์เซอร์ที่นำเข้า
-- Top 10 และตารางแสดงเป็นหน่วยที่คลังยานับ: คงคลัง + (ชั้น 1 + ชั้น G) ÷ packsize · ชื่อหน่วย = `unitname` ใน inventory_exp (box → กล่อง, bott. → ขวด, bag → BAG, vial → VIAL, amp. → AMP, tube → หลอด) ไม่มีในไฟล์คลังยา = หน่วยซื้อจาก Meditem (#66)
+- จำนวนคงคลังทุกหน้า = คงคลัง + (ชั้น 1 + ชั้น G) ÷ packsize · หน้าที่ใช้สั่งซื้อ (อัตราการใช้ยา / รายการยา) เรียกหน่วยว่า "กล่อง" · หน้าชี้แจงคงคลัง (คงคลัง 10 อันดับ) ใช้หน่วยที่คลังตั้งไว้ (พี่โอม 15 ธ.ค. 69) = `unitname` ใน inventory_exp (box → กล่อง, bott. → ขวด, bag → BAG, vial → VIAL, amp. → AMP, tube → หลอด) ไม่มีในไฟล์คลังยา = หน่วยซื้อจาก Meditem (#66)
 - ส่งออก Excel: hospcode, generic, tradename, content, packsize, list want, inventory, total floor, floor1, floor G, floor 1 IPD, lot / expdate (รวมทุก lot), distribute, manufact, ised, ndc24, medaccnation_name, medrgttype_name, drugcode, tpucode, gpucode (ตัด BCP NO ออกแล้ว)
 
 ## เมนูด้านซ้าย (ข้อ 45 / 2.51 · แบบ ข แยกตามชนิดเอกสาร)
