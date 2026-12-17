@@ -565,6 +565,7 @@ h.load({ inside:true }).then(function(p){
     ov('[data-act="g-copy"]').click();
     ok(ov('[data-gw="spec.1"]').value === 'b' && ov('[data-gw="buy.2"]').value === 'c', 'copy button fills the other committees');
     ok(!/ไม่ครบ 3 คน/.test(ov('#memo-over-warn').textContent), 'warning gone once filled');
+    ok(ov('[data-gf="no"]').value === '' && /ยังไม่มีเลขเริ่ม/.test(mb.textContent), 'book not started: first number is typed');
     var gn = ov('[data-gf="no"]'); gn.value = 'ขก.77/2569'; fire(gn, 'input');
     var saved = [], keepSave = I.get('saveBlob'); I.set('saveBlob', function(b, n){ saved.push(n); });
     ov('[data-act="g-memo"]').click(); ov('[data-act="g-order"]').click(); I.set('saveBlob', keepSave);
@@ -574,7 +575,9 @@ h.load({ inside:true }).then(function(p){
     ok(mg.no === '0077/2569' && mg.issued && mg.oIssued && mg.ref.join() === 'a,b,c', 'number padded, export and people kept with the quote');
     ok(/✓ ขก\. ส่งออกแล้ว/.test(ov('#memo-over-warn').textContent), 'export shown on the screen');
     I.get('memoOpen')('W099-70');
-    ok(ov('[data-gw="ref.0"]').value === 'a' && ov('[data-gf="no"]').value === '', 'next purchase: same people, no number carried over');
+    ok(ov('[data-gw="ref.0"]').value === 'a' && ov('[data-gf="no"]').value === I.get('memoNextNo')('ขก', I.get('memoBE')()) && /เลขถัดไปของเล่ม ขก\./.test(ov('').textContent || mb.textContent), 'next purchase: same people, next ขก. number');
+    var gd = ov('[data-gf="date"]'); gd.value = '2031-01-05'; fire(gd, 'input'); ok(ov('[data-gf="no"]').value === '0001/2574', 'ขก. restarts on 1 Jan of the พ.ศ. of its date');
+    gd.value = ''; fire(gd, 'input'); var gz = ov('[data-gf="no"]'); gz.value = ''; fire(gz, 'input'); I.get('memoOpen')('W099-70'); ok(ov('[data-gf="no"]').value === '', 'number cleared by the user stays blank (filled in by hand)');
 
     /* ภ.พิเศษ section: source per item, receipt date only shown, ย. from the รย. of that delivery, announcement date remembered */
     scope = 'memo screen ภ.พิเศษ';

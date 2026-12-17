@@ -1920,7 +1920,9 @@
   function shUsedBy(series, no, owner){
     var hit = '';
     (quoteHist && quoteHist.docs || []).forEach(function(d){
-      var m = d.memo, iss = m && m.issued; if(!iss || hit || qKey(d) === owner.doc) return;
+      var m = d.memo, iss = m && m.issued; if(hit || qKey(d) === owner.doc) return;
+      var gi = series === OVER_BOOK && m && m.g && m.g.issued; if(gi && gi.no && shNoCmp(gi.no, no) === 0) hit = 'ใบ ' + d.no + ' (' + (d.company || '') + ')';
+      if(!iss) return;
       var k = MEMO_KIND[m.kind || memoKindRule(d)];
       ['p', 'k', 'y'].forEach(function(w){ var x = iss[w]; if(x && !hit && (w === 'p' ? k.p : k.k) === series && shNoCmp(x.no, no) === 0) hit = 'ใบ ' + d.no + ' (' + (d.company || '') + ')'; });
     });
@@ -1947,6 +1949,7 @@
     if(owner.cr) return false;   /* รายงานเจ้าหนี้: เลขซ้ำตรวจในหน้าแล้ว (crWarn) · ส่งออกซ้ำไม่จองเลข */
     if(owner.ry){ x = memoSet && memoSet.ry && memoSet.ry[owner.ry]; return !!(x && x.issued && x.issued.no === no && ryIssuedIn(x) === series); }
     var d = qFind(owner.doc), iss = d && d.memo && d.memo.issued || {};
+    if(series === OVER_BOOK){ x = d && d.memo && d.memo.g && d.memo.g.issued; return !!(x && x.no === no); }
     return ['p', 'k', 'y'].some(function(w){ return iss[w] && iss[w].no === no; });
   }
   function shYear(no){ var m = /\/(\d{4})$/.exec(String(no || '').trim()); return m ? Number(m[1]) : 0; }
@@ -4113,10 +4116,14 @@
   function overSeed(g, pick){
     g = g || {}; pick = pick || {};
     function seats(x){ var c = g[x] || pick[x] || []; return [0, 1, 2].map(function(i){ return memoPerson(c[i]) ? c[i] : ''; }); }
-    return { no:g.no || '', date:g.date || '', ref:seats('ref'), spec:seats('spec'), buy:seats('buy'), issued:g.issued || null, oIssued:g.oIssued || null,
+    return { no:g.no || '', auto:g.auto === true || (!g.no && !g.issued && g.auto !== false), date:g.date || '', ref:seats('ref'), spec:seats('spec'), buy:seats('buy'), issued:g.issued || null, oIssued:g.oIssued || null,
       /* ภ.พิเศษ: วันที่ประกาศตั้งต้น = ครั้งล่าสุดที่ใส่ไว้ เฉพาะเมื่อใบราคากลางใน Template ยังเป็นฉบับเดิม (ฉบับใหม่ = ต้องใส่วันที่ใหม่) */
       ppNo:g.ppNo || '', ppDate:g.ppDate || '', ppAnn:g.ppAnn || (pick.ppAnn && (pick.ppSheet || '') === ppSheet() ? pick.ppAnn : ''), ppIssued:g.ppIssued || null, bkIssued:g.bkIssued || null };
   }
+  /* เลข ขก. (ข้อ 54 · พี่โอม 17 ธ.ค. 69: รันตามปี พ.ศ.): เล่มมีเลขเริ่มแล้ว = เติมเลขถัดไปให้ ตามวันที่ ขก. · ยังไม่มี = พิมพ์เลขแรกเอง แล้วนับต่อจากเลขนั้น */
+  var OVER_BOOK = 'ขก';
+  function overHasBook(){ return !!(shOn() ? SH.meta.counters[OVER_BOOK] : memoSet.next[OVER_BOOK]); }
+  function overAutoNo(g){ if(g.auto && !g.issued && overHasBook()) g.no = memoNextNo(OVER_BOOK, memoBE(g.date)); return g; }
   function overPIssued(d){ var x = d.issued && d.issued.p; return !!(x && x.no === String(d.pNo).trim()); }
   function overWarn(d){
     var w = [], g = d.g, k = memoKindOf(memoDoc());
@@ -4140,7 +4147,7 @@
   }
   function overHtml(d){
     var lv = overLv(memoTotals(d)); if(!lv) return '';
-    var g = d.g, k = memoKindOf(memoDoc());
+    var g = overAutoNo(d.g), k = memoKindOf(memoDoc());
     function opts(cur){
       return '<option value="">— เลือก —</option>' + (memoSet.people || []).filter(function(p){ return String(p.name || '').trim(); }).map(function(p){
         return '<option value="' + esc(p.id) + '"' + (p.id === cur ? ' selected' : '') + '>' + esc(p.name + (p.pos ? ' · ' + p.pos : '')) + '</option>'; }).join('');
@@ -4148,7 +4155,7 @@
     return '<div class="memo-step">' + (d.inst ? '5' : '4') + '. ซื้อเกิน ' + (lv === 2 ? '500,000' : '100,000') + ' บาท: ขก. ขออนุมัติแต่งตั้งกรรมการ และคำสั่งแต่งตั้ง</div>' +
       '<div class="table-tools"><label class="q-field">ขก. เลขที่ <input class="q-in" data-gf="no" value="' + esc(g.no) + '" style="width:100px" placeholder="เว้นไว้เติมได้"></label>' +
         '<label class="q-field">วันที่ <input class="q-in" type="date" data-gf="date" value="' + esc(g.date) + '"></label>' +
-        '<span class="table-note" style="margin:0">พิมพ์เลขเอง โปรแกรมยังไม่รันเลข ขก. · เว้นเลขหรือวันที่ = เว้นช่องไว้เติมในเอกสาร · อ้าง ' + k.p + '. ' + esc(d.pNo) + ' วงเงิน จำนวนรายการ และแหล่งเงินจากบันทึกนี้</span></div>' +
+        '<span class="table-note" style="margin:0">' + (overHasBook() ? 'เลขถัดไปของเล่ม ขก. (เริ่ม 0001 ใหม่ทุก 1 ม.ค.) แก้ได้' : 'เล่ม ขก. ยังไม่มีเลขเริ่ม: พิมพ์เลขถัดจากเล่มจริงในใบแรก แล้วโปรแกรมนับต่อให้') + ' · เว้นเลขหรือวันที่ = เว้นช่องไว้เติมในเอกสาร · อ้าง ' + k.p + '. ' + esc(d.pNo) + ' วงเงิน จำนวนรายการ และแหล่งเงินจากบันทึกนี้</span></div>' +
       overSets(d).map(function(x, si){
         return '<div class="table-tools"><span class="table-note" style="margin:0;min-width:300px">' + (si + 1) + '. ' + x[1] + '</span>' + g[x[0]].map(function(id, i){
           return '<label class="q-field">' + (i ? 'กรรมการ' : 'ประธานกรรมการ') + ' <select class="search field-select" data-gw="' + x[0] + '.' + i + '" aria-label="' + x[1] + ' คนที่ ' + (i + 1) + '">' + opts(id) + '</select></label>'; }).join('') +
@@ -4205,16 +4212,32 @@
     if(force || el.getAttribute('data-key') !== key){ el.innerHTML = overHtml(d); el.setAttribute('data-key', key); }
     else { var w = document.getElementById('memo-over-warn'); if(w) w.innerHTML = overWarnHtml(d); w = document.getElementById('memo-pp-warn'); if(w) w.innerHTML = ppWarnHtml(d); }
   }
+  /* ขก. ที่มีเลข: จองเลขในข้อมูลกลางก่อนสร้างไฟล์ แบบเดียวกับ ภย. / ขย. */
   function overExport(which){
     var doc = memoDoc(), d = memoState.d; if(!doc || !d || !overLv(memoTotals(d))) return;
-    var g = d.g, k = memoKindOf(doc), order = which === 'order', pp = which === 'pp', bk = which === 'bk', what = order ? 'คำสั่งแต่งตั้ง' : pp ? 'ภ.พิเศษ' : bk ? 'บก.06' : 'ขก.', say = function(m){ memoState.msg = m; document.getElementById('memo-sum').innerHTML = memoSumHtml(); };
+    var g = d.g, show = function(){ var el = document.getElementById('memo-sum'); if(el) el.innerHTML = memoSumHtml(); };
+    var k = memoKindOf(doc), what = { order:'คำสั่งแต่งตั้ง', pp:'ภ.พิเศษ', bk:'บก.06' }[which] || 'ขก.';   /* ถามก่อนจองเลข: กดยกเลิกแล้วเลขไม่หาย */
     if(!overPIssued(d) && !window.confirm('ยังไม่ได้ส่งออก ' + k.p + '. ' + d.pNo + ' จากโปรแกรม\n' + what + ' ใช้ข้อมูลจาก ' + k.p + '. นี้ ส่งออกต่อเลยไหม?')) return;
+    if(which !== 'memo') return overExportNow(which);
+    g.no = memoPadNo(String(g.no || '').replace(/^\s*ขก\.?\s*/, '')); if(/^\d+$/.test(g.no)) g.no = memoPadNo(g.no + '/' + memoBE(g.date));
+    var inp = document.querySelector('#memo-over [data-gf="no"]'); if(inp) inp.value = g.no;
+    if(!g.no || !shOn()) return overExportNow(which);
+    memoState.msg = 'กำลังจองเลขที่ ' + OVER_BOOK + '. ' + g.no + ' ในข้อมูลกลาง…'; show();
+    shTake(OVER_BOOK, g.no, { doc:qKey(doc) }).then(function(){ if(memoState.d === d) overExportNow(which); }, function(err){
+      memoState.msg = 'ยังไม่ได้ส่งออก: ' + err.message; show(); overDraw(true);
+      shRefused(err.message, document.querySelector('#memo-over [data-gf="no"]'), err.quiet);
+    });
+  }
+  function overExportNow(which){
+    var doc = memoDoc(), d = memoState.d; if(!doc || !d || !overLv(memoTotals(d))) return;
+    var g = d.g, k = memoKindOf(doc), order = which === 'order', pp = which === 'pp', bk = which === 'bk', say = function(m){ memoState.msg = m; document.getElementById('memo-sum').innerHTML = memoSumHtml(); };
     g.no = memoPadNo(String(g.no || '').replace(/^\s*ขก\.?\s*/, ''));
     if(pp){ g.ppNo = ppNoClean(g.ppNo); if(/^\d+$/.test(g.ppNo)) g.ppNo = memoPadNo(g.ppNo + '/' + memoBE(g.ppDate)); }
     function fno(s){ return s ? s.replace(/[\\\/:*?"<>|]/g, '-') : ''; }
     var blob, name = (order ? 'คำสั่งแต่งตั้งกรรมการ ' : pp ? 'ภ.พิเศษ' + fno(g.ppNo) + ' ' : bk ? 'บก06 ' : 'ขก' + fno(g.no) + ' ') + k.p + memoPadNo(d.pNo).replace('/', '-') + ' ' + memoSafeName(doc, d) + '.docx';
     try{ blob = order ? buildMemoGO(doc, d) : pp ? buildMemoPP(doc, d) : bk ? buildMemoBK(doc, d) : buildMemoG(doc, d); }catch(err){ say('สร้างไฟล์ไม่สำเร็จ: ' + (err && err.message ? err.message : err)); return; }
     saveBlob(blob, name);
+    if(!order && !pp && !bk){ g.auto = false; if(g.no) memoBump(OVER_BOOK, g.no); }
     g[order ? 'oIssued' : pp ? 'ppIssued' : bk ? 'bkIssued' : 'issued'] = { no:order || bk ? '' : pp ? g.ppNo : g.no, at:new Date().toISOString(), by:SH.by || '' };
     memoSet.pick = memoSet.pick || {}; var pg = memoSet.pick.g = memoSet.pick.g || {};
     overSets(d).forEach(function(x){ pg[x[0]] = g[x[0]].slice(); });   /* กรรมการชุดล่าสุด = ค่าเริ่มต้นใบถัดไป */
@@ -4637,7 +4660,8 @@
       }
       if(t.hasAttribute('data-cf')){ instField(t); return; }
       if(t.hasAttribute('data-ppl')){ d.lines[Number(t.getAttribute('data-i'))][t.getAttribute('data-ppl')] = t.value; memoKeep(); overDraw(); return; }   /* ใบสั่งซื้อครั้งหลังสุด (ภ.พิเศษ) */
-      if(t.hasAttribute('data-gf')){ d.g[t.getAttribute('data-gf')] = t.value; memoKeep(); overDraw(); return; }   /* ขก. (#68) */
+      if(t.hasAttribute('data-gf')){ var gf = t.getAttribute('data-gf'); d.g[gf] = t.value; if(gf === 'no') d.g.auto = false;
+        if(gf === 'date' && d.g.auto){ overAutoNo(d.g); var gi = document.querySelector('#memo-over [data-gf="no"]'); if(gi) gi.value = d.g.no; } memoKeep(); overDraw(); return; }   /* ขก. (#68) */
       if(t.hasAttribute('data-f')){
         d[t.getAttribute('data-f')] = /^(days|yDays)$/.test(t.getAttribute('data-f')) ? (Number(t.value) || '') : t.value;
         if(d.auto && t.getAttribute('data-f') === 'pNo') d.auto.p = false;   /* พิมพ์เลขเอง = ไม่เติมใหม่ */

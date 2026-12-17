@@ -281,10 +281,34 @@ device('เครื่อง ก').then(p => { A = p; return A.restore(backup);
     [I, J].forEach(x => x.set('todayIso', real));
   });
 }).then(() => {
+  /* 15. เลข ขก. (#68 · ข้อ 54): เล่มเดียวใช้ทุกเครื่อง จองก่อนสร้างไฟล์ เครื่องที่ช้ากว่าได้เลขถัดไป */
+  const be = A.inside.get('memoBE')(), n = x => '00' + x + '/' + be, asked = [];
+  srv.tab('เลขที่').v.push(['ขก', n(80), '', 'ทดสอบ']);
+  const no = p => p.$('memo-over').querySelector('[data-gf="no"]'), msg = p => p.inside.get('memoState').msg;
+  const out = p => { p.inside.get('memoState').msg = ''; p.click(p.$('memo-over').querySelector('[data-act="g-memo"]')); return until(() => /^(ส่งออกแล้ว|ยังไม่ได้ส่งออก)/.test(msg(p)), 4000, 'export ขก.').then(() => msg(p)); };
+  [A, B].forEach((p, i) => { p.window.confirm = m => { asked.push(m); return p.say !== false; }; });
+  return A.sync().then(() => B.sync()).then(() => {
+    [[A, 'W900-70'], [B, 'W901-70']].forEach(x => { const I = x[0].inside; I.get('quoteHist').docs.unshift({ no: x[1], series: 'W', company: 'บริษัท ทดสอบ จำกัด', date: be - 543 + '-12-15', lines: [{ id: 'X' + x[1], name: 'DRUG', qty: 1000, price: 200 }] }); I.get('memoOpen')(x[1]); });
+    assert.strictEqual(no(A).value, n(80)); assert.strictEqual(no(B).value, n(80));
+    A.say = false; A.click(A.$('memo-over').querySelector('[data-act="g-memo"]')); return wait(100);
+  }).then(() => {
+    assert.strictEqual(counter('ขก'), n(80), 'cancelled at the ภย. question: number not used'); A.say = true; return out(A);
+  }).then(m => {
+    assert.ok(m.indexOf('ส่งออกแล้ว: ขก0080-' + be) === 0, m); assert.strictEqual(counter('ขก'), n(81)); return out(B);
+  }).then(m => {
+    assert.ok(/เพิ่งออกเลข ขก\./.test(m), m); assert.strictEqual(no(B).value, n(81), 'slower device gets the next number'); return out(B);
+  }).then(m => {
+    assert.ok(m.indexOf('ส่งออกแล้ว: ขก0081-' + be) === 0, m); assert.strictEqual(counter('ขก'), n(82)); return out(A);
+  }).then(m => {
+    assert.ok(m.indexOf('ส่งออกแล้ว: ขก0080-' + be) === 0, 'printing again keeps its number · ' + m); assert.strictEqual(counter('ขก'), n(82));
+    assert.ok(asked.every(x => /^ยังไม่ได้ส่งออก ภย/.test(x)), asked.join('\n'));
+    return wait(200);
+  });
+}).then(() => {
   /* ข้อ 4, 6, 8, 12 (2 ครั้ง) = ยังไม่ได้ส่งออก มีหน้าต่างแจ้ง 5 ครั้ง นอกนั้นต้องไม่มี error */
   const popups = A.errors.filter(e => /^alert: ยังไม่ได้ส่งออก/.test(e));
   assert.strictEqual(popups.length, 5, popups.join('\n'));
-  assert.deepStrictEqual(A.errors.filter(e => popups.indexOf(e) < 0), []); assert.deepStrictEqual(B.errors, []);
+  assert.deepStrictEqual(A.errors.filter(e => popups.indexOf(e) < 0), []); assert.deepStrictEqual(B.errors.filter(e => !/เพิ่งออกเลข ขก\./.test(e)), []);
   const log = rows('บันทึกการแก้').map(r => r[1] + ' ' + r[2] + ' ' + r[3] + ' ' + r[4]);
   assert.ok(log.some(l => /^เครื่อง ข ออกเลข ภย 0006\/2569/.test(l)), log.join('\n'));
   console.log('all shared-store checks passed · Sheet log rows: ' + log.length + ' · downloads A ' + A.downloads.length + ', B ' + B.downloads.length);
