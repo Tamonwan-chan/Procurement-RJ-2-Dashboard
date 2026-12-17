@@ -891,7 +891,7 @@
 
   /* VERSION: รุ่นที่ขึ้นหน้าจริง แสดงใต้ชื่อโปรแกรมและท้ายหน้า
      แก้ทุกครั้งที่ติด tag ออกรุ่นใหม่บน master (เช่น v2.0.1) ให้ตรงกับ tag */
-  var APP_VERSION = { tag:'v3.0.4', date:'15 ธ.ค. 2569' };
+  var APP_VERSION = { tag:'v3.0.5', date:'17 ธ.ค. 2569' };
 
   /* CREDIT: ห้ามลบหรือแก้ไข */
   var CREDIT = {
@@ -1926,7 +1926,7 @@
     });
     Object.keys(memoSet && memoSet.ry || {}).forEach(function(n){
       var r = memoSet.ry[n], x = r && r.issued;
-      if(!hit && x && n !== owner.ry && ryKind(r).r === series && shNoCmp(x.no, no) === 0) hit = 'การรับ ' + n + ' (' + (r.company || '') + ')';
+      if(!hit && x && n !== owner.ry && ryIssuedIn(r) === series && shNoCmp(x.no, no) === 0) hit = 'การรับ ' + n + ' (' + (r.company || '') + ')';
     });
     return hit;   /* เทียบเป็นตัวเลข: 102/2570 = 0102/2570 */
   }
@@ -1945,7 +1945,7 @@
   function shIssuedHere(series, no, owner){
     var x;
     if(owner.cr) return false;   /* รายงานเจ้าหนี้: เลขซ้ำตรวจในหน้าแล้ว (crWarn) · ส่งออกซ้ำไม่จองเลข */
-    if(owner.ry){ x = memoSet && memoSet.ry && memoSet.ry[owner.ry]; return !!(x && x.issued && x.issued.no === no); }
+    if(owner.ry){ x = memoSet && memoSet.ry && memoSet.ry[owner.ry]; return !!(x && x.issued && x.issued.no === no && ryIssuedIn(x) === series); }
     var d = qFind(owner.doc), iss = d && d.memo && d.memo.issued || {};
     return ['p', 'k', 'y'].some(function(w){ return iss[w] && iss[w].no === no; });
   }
@@ -4458,6 +4458,10 @@
     return { key:drug * 2 >= g.rows.length ? 'drug' : 'non', mixed:drug > 0 && drug < g.rows.length };
   }
   function ryKind(d){ return d.kind === 'non' ? MEMO_KIND.non : MEMO_KIND.drug; }
+  /* เล่มของเลขที่ส่งออกไปแล้ว (issued.r) · ใบก่อนมีช่องนี้ = ตามชนิดเอกสารที่บันทึกไว้
+     เปลี่ยนชนิดของใบที่ออกแล้ว (ออกทับใบเดิม ข้อ 2.61) = ยังไม่บันทึกจนกว่าจะส่งออก (#69) */
+  function ryIssuedIn(d){ return d.issued && d.issued.r || ryKind(d).r; }
+  function ryPending(d){ return !!(d.done && ryIssuedIn(d) !== ryKind(d).r); }
   /* 1 รายการ = 1 meditem (พี่โอม 25 พ.ย. 69 · #57): บริษัทส่งยาเดียวกันหลาย lot / วันหมดอายุ = HIS มีหลายแถว → รวมเป็นรายการเดียว จำนวนและมูลค่าบวกกัน
      เดิมนับแถว (ergotamine 2 lot = 2 รายการ จึงขึ้น 8 รายการ แทน 7 ตาม ขย.) · ติ๊กออกตามรายการ (skipId) · skip เดิมเป็นเลขแถว ของที่บันทึกไว้แล้วยังใช้ได้ */
   function ryKeyOf(r){ return r.id ? 'id:' + r.id : 'nm:' + r.name; }
@@ -4654,7 +4658,7 @@
     }catch(err){ ryState.msg = 'สร้างไฟล์ไม่สำเร็จ: ' + (err && err.message ? err.message : err); document.getElementById('ry-sum').innerHTML = rySumHtml(g, d); return; }
     saveBlob(blob, name);
     d.done = true;
-    d.issued = { no:String(d.rNo).trim(), at:new Date().toISOString(), by:SH.by || '' };
+    d.issued = { no:String(d.rNo).trim(), r:k.r, at:new Date().toISOString(), by:SH.by || '' };
     /* เก็บยอดและชื่อรายการไว้กับบันทึก: รายงานเจ้าหนี้ยังทำได้หลัง PO_inven ชุดใหม่ไม่มีการรับนี้แล้ว */
     d.total = ryTotal(g, d); d.items = ryRows(g, d).map(function(r){ return r.name; });
     ryStore(d);
@@ -4666,7 +4670,7 @@
   (function wireRy(){
     var box = document.getElementById('ry-box');
     function keep(){
-      var d = ryState.d; if(!d || !d.done) return;
+      var d = ryState.d; if(!d || !d.done || ryPending(d)) return;
       ryStore(d);
       clearTimeout(ryTimer); ryTimer = setTimeout(memoSaveSet, 400);
     }
@@ -4679,8 +4683,12 @@
     box.addEventListener('change', function(e){
       var t = e.target, d = ryState.d; if(!d) return;
       if(t.getAttribute('data-rf') === 'kind'){
-        var was = ryKind(d); d.kind = t.value;
-        if(ryKind(d) !== was && !d.done) d.rNo = memoNextNo(ryKind(d).r, memoBE(d.inspect));
+        var was = ryKind(d);
+        if(d.done){ d.issued = d.issued || { no:String(d.rNo || '').trim() }; d.issued.r = ryIssuedIn(d); }   /* จำเล่มเดิมก่อนเปลี่ยนชนิด */
+        d.kind = t.value;
+        /* รย. / รยว. คนละเล่ม: เปลี่ยนชนิด = เลขถัดไปของเล่มใหม่ แม้ใบนี้ออกไปแล้ว (เดิมคงเลข รย. ไว้ เล่ม รยว. เลยนับต่อจากเลข รย. · พี่กุ้ง 17 ธ.ค. 69 · #69) · เปลี่ยนกลับ = เลขเดิมของใบ */
+        if(ryKind(d) !== was) d.rNo = d.done && !ryPending(d) ? d.issued.no : memoNextNo(ryKind(d).r, memoBE(d.inspect));
+        ryState.msg = ryPending(d) ? 'เปลี่ยนเป็น ' + ryKind(d).r + '. เลขตามเล่ม ' + ryKind(d).r + '. แล้ว · ยังเป็น ' + d.issued.r + '.' + d.issued.no + ' อยู่จนกว่าจะส่งออก' : '';
         keep(); renderRy();
       } else if(t.hasAttribute('data-rt')){
         var rk = t.getAttribute('data-rt'), gg = ryGroup(d.no); d.skipId = d.skipId || {}; d.skip = d.skip || {};
