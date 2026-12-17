@@ -891,7 +891,7 @@
 
   /* VERSION: รุ่นที่ขึ้นหน้าจริง แสดงใต้ชื่อโปรแกรมและท้ายหน้า
      แก้ทุกครั้งที่ติด tag ออกรุ่นใหม่บน master (เช่น v2.0.1) ให้ตรงกับ tag */
-  var APP_VERSION = { tag:'v3.0.5', date:'17 ธ.ค. 2569' };
+  var APP_VERSION = { tag:'v3.0.6', date:'17 ธ.ค. 2569' };
 
   /* CREDIT: ห้ามลบหรือแก้ไข */
   var CREDIT = {
@@ -1949,10 +1949,17 @@
     var d = qFind(owner.doc), iss = d && d.memo && d.memo.issued || {};
     return ['p', 'k', 'y'].some(function(w){ return iss[w] && iss[w].no === no; });
   }
+  function shYear(no){ var m = /\/(\d{4})$/.exec(String(no || '').trim()); return m ? Number(m[1]) : 0; }
+  /* แถวในแท็บ "เลขที่" ของเล่มและปีนั้น: ปีเก่าที่ขึ้นปีใหม่ไปแล้วแยกเป็น "รย 2569" (#70) */
+  function shBook(series, year){ return SH.meta && SH.meta.counters[series + ' ' + year] ? series + ' ' + year : series; }
   /* บันทึก ภ. / ข. / ย. / รย.: เลขที่ ≥ เลขถัดไปใน Sheet = เลขใหม่ จอง · ต่ำกว่า = พิมพ์ซ้ำใบเดิม ได้ถ้าไม่ใช่เลขของใบอื่น */
   function shTake(series, no, owner){
     if(!shOn()) return Promise.resolve();
-    var cur = SH.meta.counters[series] || '', c = cur ? shNoCmp(no, cur) : 1;
+    var key = shBook(series, shYear(no)), was = SH.meta.counters[key] || '', cur = was;
+    /* เลขของปีใหม่ที่เริ่มแล้ว (#70): เล่มเริ่ม 0001 ใหม่ ไม่ใช่เลขล่วงหน้าของปีเก่า · ปีใหม่ยังไม่ถึง = เลขล่วงหน้าเหมือนเดิม */
+    var roll = !owner.cr && was && shYear(no) > shYear(was) && shYear(no) <= (series === 'ขย' || series === 'ขว' ? memoFY(todayIso()) : memoBE(todayIso()));
+    if(roll) cur = shFree(series, '0001/' + shYear(no));
+    var c = cur ? shNoCmp(no, cur) : 1;
     if(c === null) return Promise.reject(new Error('เลขที่ ' + series + '. ' + no + ' ไม่อยู่ในรูปแบบ 0001/2570'));
     /* เล่มนี้ยังไม่มีเลขเริ่มในข้อมูลกลาง: ใบแรกเป็นจุดเริ่มของทุกเครื่อง ต้องตรงกับเล่มจริง (ถ้าเป็นใบเก่าพิมพ์ซ้ำ เล่มจะเริ่มต่ำเกินไป) */
     if(!cur && !window.confirm('เล่ม ' + series + '. ยังไม่มีเลขเริ่มในข้อมูลกลาง\n\nส่งออกเลข ' + no + ' แล้วทุกเครื่องจะนับต่อจาก ' + nextNo(no) + '\nตรวจกับเล่มจริงก่อนว่า ' + no + ' เป็นเลขใหม่ที่ยังไม่เคยออก\n\nถูกต้อง กด OK · ถ้าเป็นใบเก่าพิมพ์ซ้ำ หรือเลขไม่ตรงเล่ม กด ยกเลิก')){
@@ -1978,12 +1985,16 @@
       }
       return Promise.resolve();
     }
-    return shCall('reserve', { series:series, expect:cur, next:shFree(series, nextNo(no)) }).then(function(j){
+    return shCall('reserve', { series:key, expect:was, next:shFree(series, nextNo(no)) }).then(function(j){
       if(j.status !== 'ok'){
-        SH.meta.counters[series] = j.current; if(memoSet) memoSet.next[series] = j.current; shSaveMeta();
+        SH.meta.counters[key] = j.current; if(memoSet) memoSet.next[key] = j.current; shSaveMeta();
         throw new Error((j.by ? j.by + ' ' : 'เครื่องอื่น') + 'เพิ่งออกเลข ' + series + '. · เลขถัดไปคือ ' + j.current + ' แก้เลขแล้วส่งออกอีกครั้ง');
       }
-      SH.meta.counters[series] = j.next; shSaveMeta();
+      SH.meta.counters[key] = j.next; shSaveMeta();
+      if(!roll) return;
+      /* เลขถัดไปของปีเก่าย้ายไปแถวของตัวเองใน Sheet เช่น "รย 2569": ต้นปีใหม่ยังมีเอกสารลงวันที่ปีเก่าค้างอยู่ */
+      var old = series + ' ' + shYear(was);
+      return shCall('reserve', { series:old, expect:'', next:was }).then(function(o){ SH.meta.counters[old] = o.status === 'ok' ? o.next : o.current; shSaveMeta(); }, function(){});
     });
   }
   /* ยังไม่ได้ส่งออก (เลขชน / ออฟไลน์): หน้าต่างแจ้ง + ช่องเลขที่กะพริบ ผู้ใช้ต้องเห็นก่อนกดซ้ำ
@@ -3311,7 +3322,7 @@
   /* เลขที่: ภย. / ภว. รันตาม พ.ศ. (เริ่มใหม่ ม.ค.) · ขย. / ขว. รันตามปีงบ (เริ่มใหม่ ต.ค.) · ย. ใช้เลขเดียวกับ ขย. — พี่โอม 26 ต.ค. 69 · รย. / รยว. รันตาม พ.ศ. แบบ ภย. — พี่โอม 18 พ.ย. 69 */
   function memoNextNo(series, year){
     /* เชื่อมต่อข้อมูลกลาง: เลขถัดไปใน Sheet เป็นหลัก (เลขในเครื่องอาจขยับไปก่อนจากเลขที่ออกล่วงหน้า) · ข้ามเลขที่ล็อกไว้ */
-    var v = shOn() && SH.meta.counters[series] || memoSet && memoSet.next[series], m = /^(\d+)\/(\d{4})$/.exec(v || '');
+    var v = shOn() && SH.meta.counters[shBook(series, year)] || memoSet && memoSet.next[series], m = /^(\d+)\/(\d{4})$/.exec(v || '');
     return shFree(series, m && Number(m[2]) === year ? v : '0001/' + year);
   }
   function memoBump(series, used){

@@ -245,6 +245,42 @@ device('เครื่อง ก').then(p => { A = p; return A.restore(backup);
     delete saved('PN2').issued.r; I.get('ryPick')('PN2'); kind('non'); assert.strictEqual(no(), '0074/2569', 'older record without the book stamp');
   });
 }).then(() => {
+  /* 14. ขึ้นปี พ.ศ. ใหม่ (#70): เลข 0001 ของปีใหม่เป็นเลขใหม่ตามปกติ ไม่ใช่เลขล่วงหน้า · เลขปีเก่ายังออกต่อได้ */
+  const I = A.inside, J = B.inside, asked = [], set = (p, v) => { const el = p.$('memo-box').querySelector('[data-f="pNo"]'); el.value = v; el.dispatchEvent(new p.window.Event('input', { bubbles: true })); };
+  const day = iso => { [I, J].forEach(x => x.set('todayIso', () => iso)); }, real = I.get('todayIso'), start = '0021/2569'; rows('เลขที่').find(r => r[0] === 'ภย')[1] = start;
+  const take = (p, s, no) => p.inside.get('shTake')(s, no, { doc: 'ไม่มีใบนี้' }).then(() => 'ok', e => e.message);
+  [A, B].forEach(p => { p.window.confirm = m => { asked.push(p.name + ': ' + m); return false; }; });
+  day('2026-12-30');
+  return A.sync().then(() => B.sync()).then(() => take(A, 'ภย', '0001/2570')).then(m => {
+    assert.ok(asked.length === 1 && /ออกเลขล่วงหน้า ภย\. 0001\/2570/.test(asked[0]) && counter('ภย') === start, 'before 1 Jan: still an advance number, book not moved · ' + m);
+    asked.length = 0; day('2027-01-04');
+    assert.strictEqual(I.get('memoNextNo')('ภย', 2570), '0001/2570');
+    return take(A, 'ภย', '0001/2570');
+  }).then(m => {
+    assert.strictEqual(m, 'ok'); assert.deepStrictEqual(asked, [], 'first number of the year: no question');
+    assert.strictEqual(counter('ภย'), '0002/2570', 'shared counter moves to the new year');
+    assert.strictEqual(counter('ภย 2569'), start, 'last year kept in its own row');
+    return take(B, 'ภย', '0001/2570');   /* เครื่อง ข ยังไม่ได้ดึงข้อมูล */
+  }).then(m => {
+    assert.ok(/เพิ่งออกเลข ภย\. · เลขถัดไปคือ 0002\/2570/.test(m), 'same first number on another device is refused · ' + m);
+    return B.sync();
+  }).then(() => {
+    assert.strictEqual(J.get('memoNextNo')('ภย', 2570), '0002/2570');
+    assert.strictEqual(J.get('memoNextNo')('ภย', 2569), start, 'a document still dated last year continues last year');
+    return take(B, 'ภย', start);
+  }).then(m => {
+    assert.strictEqual(m, 'ok'); assert.deepStrictEqual(asked, []);
+    assert.strictEqual(I.get('shNoCmp')(counter('ภย 2569'), start), 1, 'last year moved on'); assert.strictEqual(counter('ภย'), '0002/2570', 'this year not moved');
+    return take(A, 'ภย', '0009/2570');
+  }).then(m => {
+    assert.ok(asked.length === 1 && /เลขถัดไปในข้อมูลกลางคือ 0002\/2570/.test(asked[0]) && counter('ภย') === '0002/2570', 'a skipped number still asks · ' + m); asked.length = 0;
+    /* เล่มปีงบ (ขย.) ขึ้นปีใหม่ 1 ต.ค. ไม่ใช่ 1 ม.ค. */
+    return take(A, 'ขย', '0001/2571').then(() => { assert.ok(asked.length === 1 && /\/2570$/.test(counter('ขย')), 'ขย. 2571 in January is an advance number'); asked.length = 0; day('2027-10-01'); return take(A, 'ขย', '0001/2571'); });
+  }).then(m => {
+    assert.strictEqual(m, 'ok'); assert.deepStrictEqual(asked, []); assert.strictEqual(counter('ขย'), '0002/2571'); assert.ok(/\/2570$/.test(counter('ขย 2570')));
+    [I, J].forEach(x => x.set('todayIso', real));
+  });
+}).then(() => {
   /* ข้อ 4, 6, 8, 12 (2 ครั้ง) = ยังไม่ได้ส่งออก มีหน้าต่างแจ้ง 5 ครั้ง นอกนั้นต้องไม่มี error */
   const popups = A.errors.filter(e => /^alert: ยังไม่ได้ส่งออก/.test(e));
   assert.strictEqual(popups.length, 5, popups.join('\n'));
