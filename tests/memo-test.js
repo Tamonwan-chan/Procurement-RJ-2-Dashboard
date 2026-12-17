@@ -212,7 +212,11 @@ h.load({ inside:true }).then(function(p){
   };
   var PPD = { ref:ppD([[600, 550]], { ppNo:'0018/2569', ppDate:'2026-03-05', ppAnn:'2025-09-18' }), last:ppD([['', 550, 'ย.817/2568', '2025-12-22']]),
     mix:ppD([[600, ''], ['', 550, '0817/2568', '2025-12-22'], ['', 520, '0817/2568', '2025-12-22'], [600, 510, '0901/2568', '2025-12-30', 'last']], { ppAnn:'2025-09-18' }), none:ppD([['', '']]) };
+  /* บก.06 (#68): same data as ภ.พิเศษ; samples PITAVASTATIN (1 item), CEFAZOLIN (7), GARDASIL (last purchase) */
+  var BK = {}; PPD.ref.lines[0].pack = '1 กล่อง (100 เม็ด)'; PPD.mix.lines[1].pack = '1 กล่อง';
   Object.keys(PPD).forEach(function(key){
+    jobs.push(Promise.resolve().then(function(){ return blobBytes(w, I.get('buildMemoBK')({ no:'W014-70', series:'W', company:'บริษัท ทดสอบ จำกัด', lines:[] }, PPD[key])); })
+      .then(function(buf){ BK[key] = unzip(buf); }, function(e){ BK[key] = { err:e }; }));
     jobs.push(Promise.resolve().then(function(){ return blobBytes(w, I.get('buildMemoPP')({ no:'W014-70', series:'W', company:'บริษัท ทดสอบ จำกัด', lines:[] }, PPD[key])); })
       .then(function(buf){ PP[key] = unzip(buf); }, function(e){ PP[key] = { err:e }; }));
   });
@@ -452,6 +456,35 @@ h.load({ inside:true }).then(function(p){
       if(key === 'none') ok(/รายการที่ใช้ราคาจาก \.+ จำนวน 1 รายการ เป็นเงิน 50,000\.00 บาท/.test(all) && !/มาตรา 4 \([35]\)/.test(all), 'no price source: left to fill in, no section cited');
     });
 
+    Object.keys(PPD).forEach(function(key){
+      scope = 'บก.06 ' + key;
+      var f = BK[key]; if(f.err){ ok(false, 'build threw: ' + (f.err.stack || f.err)); return; }
+      var txt = String(f['word/document.xml']).replace(/<w:tab\/>/g, '\t').replace(/<w:br\/>/g, '\n').replace(/<\/w:p>/g, '|').replace(/<[^>]+>/g, ''), D = PPD[key], n = D.lines.length;
+      var has = function(s, msg){ ok(txt.indexOf(s) >= 0, msg); };
+      ok(!f['word/media/garuda.png'], 'no Garuda on this form'); ok(txt.indexOf('undefined') < 0, 'no undefined');
+      has('แบบ บก.06|ตารางแสดงวงเงินงบประมาณที่ได้รับจัดสรรและรายละเอียดค่าใช้จ่าย|การจัดซื้อจัดจ้างที่มิใช่งานก่อสร้าง|', 'form title');
+      ok(txt.indexOf(n === 1 ? 'ซื้อยา ITEM 0 จำนวน 100 กล่อง โดยวิธีเฉพาะเจาะจง' : 'ซื้อยา จำนวน ' + n + ' รายการ โดยวิธีเฉพาะเจาะจง') > 0, 'project name: the item when there is one, else the count');
+      ok(new RegExp('3\\.\\tวงเงินงบประมาณที่ได้รับจัดสรร +' + (n * 100 * 500).toLocaleString('en-US') + '\\.00 -\\tบาท').test(txt), 'budget = ภย. total');
+      var sum = { ref:'60,000.00', last:'55,000.00', mix:'218,000.00', none:'50,000.00' }[key];
+      ok(new RegExp('\\tเป็นเงิน +' + sum + ' -\\tบาท').test(txt), 'reference price total = ภ.พิเศษ');
+      var rows = txt.split('ที่มาราคากลาง|')[1].split('6.\t')[0].match(/\d+\|ITEM \d[^|]*\|[^|]*\|[\d,.]+\|[\d,.]+\|[^|]*\|/g) || [];
+      eq(rows.length, n, 'one row per item');
+      var money = rows.reduce(function(a, r){ return a + Number(r.split('|')[4].replace(/,/g, '')); }, 0);
+      eq(money, Number(sum.replace(/,/g, '')), 'rows add up to the total');
+      ok(/6\.1 +นางสาวทดสอบหนึ่ง[^|]*\t[^|]+\t\|6\.2 +นายทดสอบสอง[^|]*\|6\.3 [^|]*ทดสอบสาม/.test(txt), 'reference price committee with positions');
+      if(key === 'ref'){
+        has('ณ วันที่  5 มีนาคม 2569', 'date of ภ.พิเศษ'); ok(/ราคา\/หน่วย \(ถ้ามี\) +600\.00 บาท \(100 เม็ด\/กล่อง\)\tบาท/.test(txt), 'unit price with pack for a single item');
+        has('ราคาตามประกาศราคากลางของคณะกรรมการพัฒนาระบบยาแห่งชาติ เรื่อง กำหนดราคากลาง ลงวันที่ 18 กันยายน 2568\t|', 'source as in the samples');
+        ok(/ราคากลางต่อหน่วย \(บาท\)/.test(txt) && /100 กล่อง\n\(100 เม็ด\/กล่อง\)\|600\.00\|60,000\.00\|ราคาตามประกาศฯ\|/.test(txt), 'item row');
+      } else ok(/ณ วันที่ {8,}[ก-๙.]+ +25\d\d\t/.test(txt), 'day left to fill in');
+      if(key === 'last'){
+        has('ราคาที่เคยซื้อหรือจ้างครั้งหลังสุดภายในระยะเวลา 2 ปีงบประมาณ ตามหนังสือสั่งซื้อ เลขที่ ย.0817/2568 ลงวันที่ 22 ธันวาคม 2568 เนื่องจากไม่มีราคากลางตามประกาศคณะกรรมการพัฒนาระบบยาแห่งชาติ\t|', 'last purchase source');
+        has('ราคาซื้อครั้งสุดท้ายต่อหน่วย (บาท)', 'column says last purchase'); ok(/\|ราคาซื้อครั้งหลังสุด\|/.test(txt) && !/ราคาตามประกาศฯ/.test(txt), 'row names the source really used');
+      }
+      if(key === 'mix'){ has('ลงวันที่ 18 กันยายน 2568 (1 รายการ) และราคาที่เคยซื้อ', 'mixed: count per source'); has('พัฒนาระบบยาแห่งชาติ (3 รายการ)\t|', 'mixed: second count'); ok(/ราคา\/หน่วย \(ถ้ามี\)\tบาท/.test(txt), 'no single unit price for several items'); }
+      if(key === 'none') ok(!/ราคาตามประกาศ|ราคาที่เคยซื้อ/.test(txt), 'no source claimed');
+    });
+
     scope = 'history search';
     I.set('quoteHist', { slot:'_quotes', next:{}, docs:[
       { no:'W094-70', series:'W', company:'บริษัท เอ', date:'2026-11-20', lines:[{ id:'X1', name:'DRUG A' }], memo:{ kind:'drug', pNo:'0683/2569', kNo:'0032/2570', auto:{ p:false, k:false }, issued:{ p:{ no:'0683/2569' }, k:{ no:'0032/2570' } } } },
@@ -566,6 +599,8 @@ h.load({ inside:true }).then(function(p){
     saved = []; I.set('saveBlob', function(b, n){ saved.push(n); }); ov('[data-act="g-pp"]').click(); I.set('saveBlob', keepSave);
     ok(/^ภ\.พิเศษ0019-2569 ภย\S+ DRUG\.docx$/.test(saved[0]), 'file name: ' + saved[0]);
     var pg2 = I.get('qFind')('W100-70').memo; ok(pg2.g.ppNo === '0019/2569' && pg2.g.ppIssued && !pg2.g.issued && pg2.lines[0].ppSrc === 'ref', 'kept with the quote, ขก. not marked as exported');
+    saved = []; I.set('saveBlob', function(b, n){ saved.push(n); }); ov('[data-act="g-bk"]').click(); I.set('saveBlob', keepSave);
+    ok(/^บก06 ภย\S+ DRUG\.docx$/.test(saved[0]) && I.get('qFind')('W100-70').memo.g.bkIssued && /✓ ภ\.พิเศษ.*✓ บก\.06 ส่งออกแล้ว/.test(warnP()), 'บก.06 exported and shown: ' + saved[0]);
     I.get('memoOpen')('W101-70'); ok(I.get('memoState').d.g.ppAnn === '2026-11-16' && I.get('memoState').d.g.ppNo === '', 'next purchase: last announcement date, no number');
     I.get('memoSet').pick.g.ppSheet = 'ราคากลาง 19-09-68'; delete I.get('qFind')('W101-70').memo; I.get('memoOpen')('W101-70');
     eq(I.get('memoState').d.g.ppAnn, '', 'another ราคากลาง sheet: date not carried over');
