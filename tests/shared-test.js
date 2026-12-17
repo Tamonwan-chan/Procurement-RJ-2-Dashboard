@@ -26,7 +26,7 @@ function until(cond, ms, what){
   return new Promise((ok, no) => (function tick(){ if(cond()) return ok(); if(Date.now() - t0 > (ms || 8000)) return no(new Error('timed out: ' + what)); setTimeout(tick, 50); })());
 }
 function device(name){
-  return h.load({ fetch: srv.fetch }).then(p => {
+  return h.load({ fetch: srv.fetch, inside: true }).then(p => {
     const w = p.window, d = p.document;
     p.downloads = [];
     w.URL.createObjectURL = () => 'blob:test'; w.URL.revokeObjectURL = () => {};
@@ -207,6 +207,42 @@ device('เครื่อง ก').then(p => { A = p; return A.restore(backup);
       assert.ok(/ใช้เลข 0010\/2569/.test(A.memoMsg()), A.memoMsg());
       return until(() => A.errors.filter(e => /^alert: ยังไม่ได้ส่งออก/.test(e)).length === 5, 2000, 'last refusal pops up');
     });
+  });
+}).then(() => {
+  /* 13. รย. / รยว. คนละเล่ม (#69): เปลี่ยนชนิดของใบที่ออกแล้ว ต้องได้เลขถัดไปของเล่มใหม่ ไม่ใช่เลขเดิมของอีกเล่ม */
+  const I = A.inside, w = A.window, box = A.$('ry-box'), q = s => box.querySelector(s);
+  const add = (s, v) => srv.tab('เลขที่').v.push([s, v, '', 'ทดสอบ']);
+  add('รย', '1403/2569'); add('รยว', '0073/2569');
+  const kind = v => { const el = q('[data-rf="kind"]'); el.value = v; el.dispatchEvent(new w.Event('change', { bubbles: true })); };
+  const no = () => q('[data-rf="rNo"]').value;
+  const out = () => { A.click(q('[data-ract="export"]')); return until(() => /^(ส่งออกแล้ว|ยังไม่ได้ส่งออก)/.test(I.get('ryState').msg), 4000, 'export รย.').then(() => I.get('ryState').msg); };
+  const saved = n => I.get('memoSet').ry[n];
+  return A.sync().then(() => {
+    const st = I.get('state'), row = (id, n) => ({ id: id, name: 'TEST ' + id, date: 20261211, ym: 202612, price: 10, qty: 1, value: 10, no: n, company: 'บริษัท ทดสอบ จำกัด', inv: 'IV1' });
+    st.lookups = Object.assign({ med: {}, dc: {}, reg: {}, planByYear: {} }, st.lookups || {}, { po: [row('N1', 'PN1'), row('N2', 'PN2'), row('N3', 'PN3')] });
+    I.get('ryState').open = true; w.confirm = () => { throw new Error('no question expected'); };
+    I.get('ryPick')('PN1'); kind('drug'); assert.strictEqual(no(), '1403/2569');
+    return out();
+  }).then(m => {
+    assert.ok(/^ส่งออกแล้ว: รย\.1403/.test(m), m); assert.strictEqual(counter('รย'), '1404/2569');
+    kind('non');
+    assert.strictEqual(no(), '0073/2569', 'type changed after export: next number of the รยว. book');
+    assert.ok(/ยังเป็น รย\.1403\/2569 อยู่จนกว่าจะส่งออก/.test(q('#ry-sum').textContent), 'says it is not changed yet');
+    assert.ok(saved('PN1').kind === 'drug' && saved('PN1').rNo === '1403/2569', 'saved record untouched before export');
+    kind('drug'); assert.strictEqual(no(), '1403/2569', 'changed back: its own number again');
+    kind('non'); return out();
+  }).then(m => {
+    assert.ok(/^ส่งออกแล้ว: รยว\.0073/.test(m) && /เลขถัดไป รยว\. 0074\/2569/.test(m), m);
+    assert.strictEqual(counter('รยว'), '0074/2569'); assert.strictEqual(counter('รย'), '1404/2569', 'other book not moved');
+    assert.ok(saved('PN1').kind === 'non' && saved('PN1').issued.r === 'รยว', 'record now in the รยว. book');
+    I.get('ryPick')('PN2'); kind('non'); assert.strictEqual(no(), '0074/2569', 'next รยว.'); kind('drug'); assert.strictEqual(no(), '1404/2569', 'next รย.');
+    return out();
+  }).then(m => {
+    assert.ok(/^ส่งออกแล้ว: รย\.1404/.test(m), m); assert.strictEqual(counter('รยว'), '0074/2569');
+    /* เลขที่ล็อกไว้ของใบหนึ่งในเล่ม รย. ไม่ล็อกเลขเดียวกันในเล่ม รยว. ระหว่างเปลี่ยนชนิด */
+    assert.ok(I.get('shUsedBy')('รย', '1404/2569', {}) && !I.get('shUsedBy')('รยว', '1404/2569', {}), 'number held in its own book only');
+    /* ใบเก่าที่ไม่มีช่อง issued.r ใช้ชนิดที่บันทึกไว้ */
+    delete saved('PN2').issued.r; I.get('ryPick')('PN2'); kind('non'); assert.strictEqual(no(), '0074/2569', 'older record without the book stamp');
   });
 }).then(() => {
   /* ข้อ 4, 6, 8, 12 (2 ครั้ง) = ยังไม่ได้ส่งออก มีหน้าต่างแจ้ง 5 ครั้ง นอกนั้นต้องไม่มี error */
