@@ -28,7 +28,7 @@ const ok = (c, m) => { console.log((c ? '  ✓ ' : '  ✗ ') + m); if(c) passes+
   const groups = [...nav.querySelectorAll('.sg-t')].map(x => x.textContent.slice(1));
   ok(groups.join('|') === 'ใบเสนอราคา|บันทึกขอซื้อ / สั่งซื้อ|บันทึกตรวจรับ|เอกสารการเงิน|ข้อมูลยาและสถิติ|ข้อมูล', 'six groups in the order of picture ข');
   const soon = [...nav.querySelectorAll('.si.soon')];
-  ok(soon.length === 2 && soon.every(x => x.tagName === 'SPAN'), 'two "(รอทำ)" items, not clickable');
+  ok(soon.length === 1 && soon.every(x => x.tagName === 'SPAN'), 'one "(รอทำ)" item left (ชุดเกิน 100,000), not clickable · เลข e-GP / GFMIS is a page now (#71)');
   ok(content.classList.contains('paged') && onIds().join() === 'dropzone,importnote,filestatus', 'first visit opens the data page: ' + onIds().join());
   ok([...content.children].every(el => el.hasAttribute('data-view') || ['masthead', 'errorbar'].some(c => el.classList.contains(c))), 'every block belongs to a page (except name and error bar)');
 
@@ -36,7 +36,7 @@ const ok = (c, m) => { console.log((c ? '  ✓ ' : '  ✗ ') + m); if(c) passes+
   const PAGES = { 'quote-W':'quote-box', 'quote-WM':'quote-box', 'quote-WC':'quote-box', 'memo-p':'memo-pick', ry:'ry-box', cr:'ry-box',
     rate:'filters,rate-panel', item:'filters,item-panel', rep:'filters,rep-panel', kpi:'filters,kpi-panel', top10:'filters,kpi-row,top10-panel',
     edned:'filters,kpi-row,edned-panel', value:'filters,kpi-row,value-panel', gpu:'filters,gpu-panel', plantop:'filters,plantop-panel',
-    po:'filters,po-panel', disp:'filters,disp-panel', 'import':'dropzone,importnote,filestatus', find:'find-panel' };
+    po:'filters,po-panel', disp:'filters,disp-panel', 'import':'dropzone,importnote,filestatus', find:'find-panel', egp:'egp-panel' };
   const errBefore = page.errors.length;
   Object.keys(PAGES).forEach(k => { click(k); const got = onIds().join(); ok(got === PAGES[k], k + ' → shows only ' + got); });
   ok(page.errors.length === errBefore, 'no script errors while switching pages');
