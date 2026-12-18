@@ -435,6 +435,23 @@
   .content.paged > [data-view]:not(.view-on){ display:none !important; }
   .content.paged #quote-close, .content.paged #ry-box [data-ract="close"]{ display:none; }
   .content.paged > .quote-box{ margin-bottom:16px; }
+  /* เลข e-GP / GFMIS (#71): ช่องเลขกว้างพอสำหรับเลข 12 ตัว · กรอบที่พิมพ์ไม่แสดงบนจอ */
+  #egp-edit .egp-grid{ display:grid; grid-template-columns:repeat(auto-fill, minmax(260px, 1fr)); gap:8px 14px; margin:6px 0; }
+  #egp-edit .egp-grid .q-field{ display:flex; justify-content:space-between; align-items:center; gap:8px; }
+  #egp-edit .egp-grid .q-in{ width:150px; }
+  #egp-list td.egp-n{ font-size:12px; white-space:nowrap; }
+  #egp-print{ display:none; }
+  @media print{
+    body.egp-printing > *:not(#egp-print){ display:none !important; }
+    body.egp-printing{ max-width:none; margin:0; padding:0; background:#fff; }
+    body.egp-printing #egp-print{ display:block; }
+    #egp-print .egp-sheet{ position:relative; height:262mm; break-after:page; page-break-after:always; }
+    #egp-print .egp-sheet:last-child{ break-after:auto; page-break-after:auto; }
+    #egp-print table{ position:absolute; left:0; bottom:0; width:auto; min-width:0; border-collapse:collapse; border:1.5pt solid #000; font-family:Tahoma, sans-serif; font-size:12pt; color:#000; }
+    #egp-print td{ border:0.75pt solid #555; padding:2.2mm 3mm; min-width:30mm; }
+    #egp-print td + td{ min-width:48mm; }
+    @page{ size:A4; margin:15mm; }
+  }
 </style>
 
 <div id="tooltip"></div>
@@ -461,7 +478,7 @@
     <button type="button" class="si" data-go="ry">รย. (ยา) / รยว. (มิใช่ยา)</button></div>
   <div class="sg"><div class="sg-t"><i aria-hidden="true">฿</i>เอกสารการเงิน</div>
     <button type="button" class="si" data-go="cr">รายงานเจ้าหนี้การค้า <small>ภ-</small></button>
-    <span class="si soon" title="ยังไม่ได้ทำ (อยู่ในรายการรอทำ)">เลข e-GP / GFMIS</span></div>
+    <button type="button" class="si" data-go="egp" title="ลงเลข e-GP / GFMIS ของ รย. ที่ออกแล้ว และพิมพ์กรอบเลขหลังใบ รย.">เลข e-GP / GFMIS</button></div>
   <div class="sg"><div class="sg-t"><i aria-hidden="true">≡</i>ข้อมูลยาและสถิติ</div>
     <div class="si multi"><button type="button" data-go="rate">อัตราการใช้ยา</button> · <button type="button" data-go="item">รายการยา</button></div>
     <div class="si multi"><button type="button" data-go="rep">รายงานสถิติ</button> · <button type="button" data-go="kpi">เดือนสำรอง</button></div>
@@ -748,6 +765,21 @@
     <tbody id="find-table"></tbody></table>
   </div>
   <div class="table-note" id="find-count"></div>
+</section>
+<!-- เลข e-GP / GFMIS (#71 · พี่โอม 25 พ.ย. / 4 ธ.ค. / 18 ธ.ค. 69 · Q&A 2.48, 2.62, 2.73): เจ้าหน้าที่ที่ลงระบบกรมบัญชีกลางลงเลขต่อจาก รย. แล้วพิมพ์กรอบเลขหลังใบ รย. -->
+<section class="panel" id="egp-panel" data-view="egp">
+  <header>
+    <h2>เลข e-GP / GFMIS</h2>
+    <span class="hint">ต่อจาก รย. / รยว. ที่ออกแล้ว · พิมพ์กรอบเลขไว้หลังใบ รย.</span>
+  </header>
+  <p class="desc">เลือกใบตรวจรับ แล้วลงเลข 7 ตัวจากระบบ e-GP / GFMIS (คัดลอกทั้งตารางมาวางในช่องแรกได้) · บันทึกเองทันที เครื่องที่เชื่อมข้อมูลกลางเห็นด้วย · ซื้อต่ำกว่า 5,000 บาท ไม่ต้องลงเลข · พิมพ์ = กรอบเลขมุมล่างซ้ายของกระดาษ A4: ใส่ใบ รย. คว่ำด้านหลังขึ้น แล้วสั่งพิมพ์</p>
+  <div class="table-tools">
+    <input class="search" id="egp-q" type="search" style="min-width:320px" placeholder="ค้นหาเลข รย. / ขย. / บริษัท / ชื่อยา / เลขที่โครงการ / เลข GF" aria-label="ค้นหาใบตรวจรับ">
+    <label class="check"><input type="checkbox" id="egp-only"> เฉพาะที่ยังลงเลขไม่ครบ</label>
+    <button type="button" class="btn-ghost" id="egp-print-sel" disabled>พิมพ์กรอบเลขที่ติ๊ก</button>
+  </div>
+  <div class="table-scroll" id="egp-list" style="max-height:360px"></div>
+  <div id="egp-edit"></div>
 </section>
 
 <section class="panel" id="po-panel" data-view="po">
@@ -1863,6 +1895,11 @@
       if(m && !m.deleted && r.rev === m.rev && !l && !r.deleted && /^(person|quote)\|/.test(k)){ fin[k] = null; return; }   /* ลบรายชื่อ / ใบในเครื่อง รอส่งขึ้น */
       fin[k] = r.deleted ? null : r.data;
       revs[k] = { rev:r.rev, sig:shSig(r.data), deleted:!!r.deleted };
+      /* เลข e-GP / GF (#71): อีกเครื่องแก้ รย. ใบนี้ (ออกทับ / รายงานเจ้าหนี้) ระหว่างที่เครื่องนี้ลงเลข = ใช้ของ Sheet แต่คงเลขชุดที่แก้ล่าสุด
+         ต่างจาก Sheet = ส่งขึ้นรอบถัดไป */
+      if(/^ry\|/.test(k) && fin[k] && l && l.data && l.data.egp && String(l.data.egp.at || '') > String(fin[k].egp && fin[k].egp.at || '')){
+        fin[k] = JSON.parse(JSON.stringify(fin[k])); fin[k].egp = l.data.egp;
+      }
     });
     Object.keys(loc).forEach(function(k){ if(!srv[k]){ fin[k] = loc[k].data; delete revs[k]; } });   /* สร้างในเครื่อง ยังไม่ขึ้น Sheet */
     var docs = [], ry = {}, people = [], setting = null;
@@ -1887,7 +1924,7 @@
     });
     SH.pulledAt = Date.now(); SH.meta.pulledAt = new Date().toISOString();
     shStore([quoteHist, memoSet, SH.meta]);
-    renderQuote(); if(ryState.open) renderRy();
+    renderQuote(); if(ryState.open) renderRy(); if(egpOpen()) egpRender();
   }
 
   /* ซิงก์แบบรอผล: ติดต่อไม่ได้ = error (ใช้ก่อนออกเลขเก่าซ้ำ ต้องเห็นใบของเครื่องอื่นก่อน) */
@@ -4814,6 +4851,7 @@
     memoSet.ry = memoSet.ry || {};
     var old = memoSet.ry[d.no], x = JSON.parse(JSON.stringify(d));
     if(old && old.cr) x.cr = old.cr; else delete x.cr;
+    if(old && old.egp) x.egp = old.egp; else delete x.egp;   /* เลข e-GP / GF ลงจากหน้า e-GP เท่านั้น (#71) · ออก รย. ทับใบเดิมไม่ล้างเลข */
     memoSet.ry[d.no] = x;
   }
   function ryPick(no){
@@ -5733,6 +5771,171 @@
       (rows.length && !state.items.length ? ' · ยังไม่ได้ลากไฟล์ HIS ช่องผู้ผลิตจึงว่าง' : '');
   }
   document.getElementById('find-q').addEventListener('input', findRender);
+
+  /* ---- เลข e-GP / GFMIS (#71 · พี่โอม 25 พ.ย. / 4 ธ.ค. / 18 ธ.ค. 69 · Q&A 2.48, 2.62, 2.73) ----
+     เจ้าหน้าที่ที่ลงระบบกรมบัญชีกลางลงเลข 7 ตัวต่อ 1 รย. แล้วพิมพ์เฉพาะกรอบเลขไปไว้หลังใบ รย. (ภาพกระดาษจริง: ตาราง 7 แถวมุมล่างซ้าย)
+     เก็บใน memoSet.ry[minpno].egp จึงขึ้นข้อมูลกลางพร้อม รย. โดยไม่แก้ Apps Script · egp.at = เวลาที่แก้ล่าสุด ใช้ตัดสินตอนสองเครื่องแก้ใบเดียวกัน (shApply)
+     เลข GF และเลขตรวจรับ GF = ช่องสีเหลือง "เลขที่ PO ระบบ New GFMIS" และ "เลขตรวจรับ คลัง - ครุภัณฑ์" ในตาราง Journey PO ของ รพ. */
+  var EGP_F = [['proj', 'เลขที่โครงการ', 'ตัวเลข 11 หลัก'], ['contract', 'เลขคุมสัญญา', 'ตัวเลข 12 หลัก'], ['deliver', 'เลขคุมส่งมอบ', 'เช่น 6912D…'],
+    ['insp', 'เลขคุมตรวจรับ', 'เช่น 6912A…'], ['pay', 'เลขคุมเบิกจ่ายเงิน', 'เช่น 6912F…'], ['gf', 'เลข GF', '41… 10 หลัก'], ['gfIn', 'เลขตรวจรับ GF', '61… 10 หลัก']];
+  var EGP_D = [['d14', 'e-GP ขั้นที่ 1–4'], ['d58', 'e-GP ขั้นที่ 5–8'], ['dGf', 'GFMIS']];
+  var EGP_SAME = ['proj', 'contract', 'gf'];   /* ซอยบิล: งวดต่อไปของ ขย. เดียวกันใช้เลขเดิม (ค่าตั้งต้น · ร่าง P10) */
+  var EGP_MIN = 5000, EGP_MAX = 200, egpState = { q:'', only:false, cur:null, sel:{} }, egpTimer = null;
+  function egpOf(n){ var r = memoSet && memoSet.ry && memoSet.ry[n]; return r && r.egp || {}; }
+  function egpFilled(e){ return EGP_F.filter(function(f){ return String(e[f[0]] || '').trim(); }).length; }
+  /* ต่ำกว่า 5,000 บาท (รวม VAT) ไม่มีเลข (พี่โอม 4 ธ.ค. 69) · ติ๊ก "ต้องลงเลข" ได้ถ้ามีจริง · ไม่รู้ยอด = ต้องลง */
+  function egpNeed(r, row){ return !(row.total != null && row.total < EGP_MIN) || !!(r.egp && r.egp.need); }
+  function egpStatus(r, row){
+    if(!egpNeed(r, row)) return { t:'ไม่ต้องลง (ต่ำกว่า 5,000)', done:true, quiet:true };
+    var n = egpFilled(r.egp || {});
+    return n === EGP_F.length ? { t:'ครบ', done:true } : { t:n ? 'ลงแล้ว ' + n + '/' + EGP_F.length : 'ยังไม่ลง', done:false };
+  }
+  function egpRecs(){
+    var ry = memoSet && memoSet.ry || {};
+    return Object.keys(ry).filter(function(n){ return ry[n] && ry[n].done; }).map(function(n){ return { no:n, r:ry[n], row:crRow(n) }; })
+      .sort(function(a, b){ return String(b.r.inspect || '') < String(a.r.inspect || '') ? -1 : String(b.r.inspect || '') > String(a.r.inspect || '') ? 1 : shNoCmp(b.r.rNo, a.r.rNo) || 0; });
+  }
+  function egpHay(x){
+    var e = x.r.egp || {};
+    return findNorm([x.no, x.row.ry, x.row.memo, x.r.kNo ? x.row.k.y + '.' + x.r.kNo : '', x.row.company, x.row.bill, x.row.items].concat(EGP_F.map(function(f){ return e[f[0]] || ''; })).join(' '));
+  }
+  function egpOpen(){ var el = document.getElementById('egp-panel'); return !!el && el.classList.contains('view-on'); }
+  function egpRender(){ egpListRender(); egpEditRender(); }
+  function egpListRender(){
+    var box = document.getElementById('egp-list'); if(!box) return;
+    var q = findNorm(egpState.q).trim(), all = egpRecs();
+    var hit = all.filter(function(x){ return (!egpState.only || !egpStatus(x.r, x.row).done) && (!q || egpHay(x).indexOf(q) >= 0); });
+    Object.keys(egpState.sel).forEach(function(n){ if(!memoSet || !memoSet.ry || !memoSet.ry[n]) delete egpState.sel[n]; });
+    var rows = hit.slice(0, EGP_MAX).map(function(x){
+      var e = x.r.egp || {}, st = egpStatus(x.r, x.row);
+      return '<tr' + (x.no === egpState.cur ? ' style="background:var(--surface-2,#eef3f8)"' : '') + '>' +
+        '<td><input type="checkbox" data-egs="' + esc(x.no) + '"' + (egpState.sel[x.no] ? ' checked' : '') + ' aria-label="ติ๊กเพื่อพิมพ์กรอบเลข"></td>' +
+        '<td style="white-space:nowrap">' + (st.quiet ? '<span class="table-note" style="margin:0">' + esc(st.t) + '</span>' : st.done ? '<b class="pt-down">' + esc(st.t) + '</b>' : '<b class="pt-up">' + esc(st.t) + '</b>') + '</td>' +
+        '<td><button type="button" class="btn-ghost" data-egp="' + esc(x.no) + '">' + (x.no === egpState.cur ? 'เลือกอยู่' : 'เลือก') + '</button></td>' +
+        '<td style="white-space:nowrap"><b>' + esc(x.row.ry) + '</b></td><td style="white-space:nowrap">' + esc(memoDateTh(x.r.inspect)) + '</td>' +
+        '<td style="white-space:nowrap">' + esc(x.row.memo) + '</td><td>' + esc(x.row.company) + '</td>' +
+        '<td class="mono">' + (x.row.total == null ? '' : fmt2(x.row.total)) + '</td>' +
+        '<td class="egp-n">' + esc(e.proj || '') + '</td><td class="egp-n">' + esc(e.gf || '') + '</td><td class="egp-n">' + esc(e.gfIn || '') + '</td></tr>';
+    }).join('');
+    box.innerHTML = '<table style="min-width:1100px"><thead><tr><th title="ติ๊กเพื่อพิมพ์กรอบเลข">พิมพ์</th><th>สถานะ</th><th></th><th>รย. / รยว.</th><th>วันที่ตรวจรับ</th><th>ขย. / ขว.</th><th>ผู้จำหน่าย</th><th class="mono">ยอด (บาท)</th><th>เลขที่โครงการ</th><th>เลข GF</th><th>เลขตรวจรับ GF</th></tr></thead><tbody>' +
+      (rows || '<tr><td colspan="11" class="table-note" style="padding:10px">' + (!all.length ? 'ยังไม่มี รย. / รยว. ที่ออกแล้ว — ออกใบตรวจรับในหน้า รย. ก่อน (เครื่องที่เชื่อมข้อมูลกลางเห็นใบของทุกเครื่อง)' : egpState.only && !q ? 'ลงเลขครบทุกใบแล้ว' : 'ไม่พบใบที่ตรงกับคำค้น') + '</td></tr>') + '</tbody></table>' +
+      (hit.length > EGP_MAX ? '<div class="table-note" style="margin:6px 0 0">แสดง ' + EGP_MAX + ' ใบล่าสุดจาก ' + hit.length + ' ใบ · ค้นหาเพื่อดูเพิ่ม</div>' : '');
+    var n = Object.keys(egpState.sel).length, b = document.getElementById('egp-print-sel');
+    b.disabled = !n; b.textContent = 'พิมพ์กรอบเลขที่ติ๊ก' + (n ? ' (' + n + ' ใบ)' : '');
+  }
+  /* ใบก่อนของ ขย. เดียวกัน (ซอยบิล) ที่ลงเลขที่โครงการ / คุมสัญญา / GF แล้ว */
+  function egpSibling(no){
+    var r = memoSet.ry[no], kn = String(r.kNo || '').trim(); if(!kn) return null;
+    var k = ryKind(r).k, best = null;
+    egpRecs().forEach(function(x){
+      if(x.no === no || ryKind(x.r).k !== k || String(x.r.kNo || '').trim() !== kn) return;
+      var e = x.r.egp || {}; if(!EGP_SAME.some(function(f){ return String(e[f] || '').trim(); })) return;
+      if(!best) best = x;
+    });
+    return best;
+  }
+  function egpEditRender(){
+    var box = document.getElementById('egp-edit'); if(!box) return;
+    var r = egpState.cur && memoSet && memoSet.ry && memoSet.ry[egpState.cur];
+    if(!r || !r.done){ egpState.cur = null; box.innerHTML = ''; return; }
+    var row = crRow(egpState.cur), e = r.egp || {}, st = egpStatus(r, row), sib = egpSibling(egpState.cur);
+    var gap = sib && EGP_SAME.some(function(f){ return !String(e[f] || '').trim() && String(sib.r.egp[f] || '').trim(); });
+    box.innerHTML = '<div class="memo-step">ลงเลข ' + esc(row.ry) + (row.memo ? ' · ' + esc(row.memo) : '') + ' · ' + esc(row.company) + (row.total == null ? '' : ' · ฿' + fmt2(row.total)) + '</div>' +
+      (row.items ? '<div class="table-note" style="margin:0 0 4px">' + esc(row.items) + '</div>' : '') +
+      (row.total != null && row.total < EGP_MIN ? '<label class="check"><input type="checkbox" data-egneed' + (e.need ? ' checked' : '') + '> ยอดต่ำกว่า 5,000 แต่ใบนี้มีเลข e-GP / GF (ต้องลงเลข)</label>' : '') +
+      (gap ? '<div class="table-tools"><button type="button" class="btn-ghost" data-egcopy="' + esc(sib.no) + '">ใช้เลขที่โครงการ / เลขคุมสัญญา / เลข GF จาก ' + esc(sib.row.ry) + ' (งวดก่อนของ ' + esc(row.memo) + ')</button></div>' : '') +
+      '<div class="egp-grid">' + EGP_F.map(function(f){
+        return '<label class="q-field">' + esc(f[1]) + ' <input class="q-in" data-eg="' + f[0] + '" value="' + esc(e[f[0]] || '') + '" placeholder="' + esc(f[2]) + '" autocomplete="off" spellcheck="false"></label>';
+      }).join('') + '</div>' +
+      '<div class="egp-grid">' + EGP_D.map(function(f){
+        return '<label class="q-field">วันที่ลง ' + esc(f[1]) + ' <input class="q-in" type="date" data-eg="' + f[0] + '" value="' + esc(e[f[0]] || '') + '"></label>';
+      }).join('') + '</div>' +
+      '<div class="table-tools"><button type="button" class="btn-solid" data-egprint="' + esc(egpState.cur) + '">พิมพ์กรอบเลขใบนี้</button>' +
+      '<span class="table-note" id="egp-note" style="margin:0">' + egpNote(r, row, st) + '</span></div>';
+  }
+  function egpNote(r, row, st){
+    var e = r.egp || {}, by = e.at ? 'แก้ล่าสุด ' + memoDateTh(String(e.at).slice(0, 10)) + (e.by ? ' โดย ' + e.by : '') : 'ยังไม่ได้ลงเลข';
+    return esc((st || egpStatus(r, row)).t + ' · ' + by) + (shOn() ? '' : ' · <b class="pt-up">เครื่องนี้ยังไม่ได้เชื่อมข้อมูลกลาง เลขที่ลงอยู่ในเครื่องนี้เครื่องเดียว</b>');
+  }
+  function egpSave(no, vals){
+    var r = memoSet && memoSet.ry && memoSet.ry[no]; if(!r) return;
+    var e = r.egp = r.egp || {};
+    Object.keys(vals).forEach(function(k){ var v = vals[k]; if(v === '' || v == null || v === false) delete e[k]; else e[k] = v; });
+    e.at = new Date().toISOString(); e.by = SH.by || '';
+    clearTimeout(egpTimer); egpTimer = setTimeout(memoSaveSet, 400);
+    egpListRender();
+    var note = document.getElementById('egp-note'); if(note && no === egpState.cur) note.innerHTML = egpNote(r, crRow(no));
+  }
+  function egpClean(v){ return String(v == null ? '' : v).replace(/\s+/g, '').toUpperCase(); }
+  /* วางหลายบรรทัดในช่องเลข: บรรทัดที่มีชื่อช่อง (คัดลอกทั้งตาราง 2 คอลัมน์) ลงตามชื่อ · ไม่มีชื่อ = ลงต่อกันจากช่องที่วาง */
+  function egpPaste(no, from, text){
+    var lines = String(text || '').split(/\r?\n/).map(function(l){ return l.split('\t').map(function(c){ return c.trim(); }).filter(Boolean); }).filter(function(c){ return c.length; });
+    function label(c){ var l = findNorm(c).replace(/\s+/g, ''); return EGP_F.filter(function(x){ return findNorm(x[1]).replace(/\s+/g, '') === l; })[0] || null; }
+    if(!lines.length || (lines.length === 1 && lines[0].length === 1)) return false;   /* เลขเดียว: วางตามปกติ */
+    if(lines.length === 1 && !label(lines[0][0])) lines = lines[0].map(function(c){ return [c]; });   /* แถวเดียวคั่นด้วย tab */
+    var keys = EGP_F.map(function(f){ return f[0]; }), at = keys.indexOf(from), vals = {}, n = 0;
+    lines.forEach(function(c){
+      var f = label(c[0]);
+      if(f){ if(c.length > 1){ vals[f[0]] = egpClean(c[c.length - 1]); n++; } return; }   /* ชื่อช่องที่ยังไม่มีเลข: ข้าม */
+      if(at >= 0 && at < keys.length){ vals[keys[at++]] = egpClean(c[c.length - 1]); n++; }
+    });
+    if(!n) return false;
+    egpSave(no, vals); egpEditRender();
+    return true;
+  }
+  function egpPrint(nos){
+    nos = nos.filter(function(n){ return memoSet.ry[n]; });
+    if(!nos.length) return;
+    var el = document.getElementById('egp-print');
+    if(!el){ el = document.createElement('div'); el.id = 'egp-print'; el.setAttribute('aria-hidden', 'true'); document.body.appendChild(el); }
+    el.innerHTML = nos.map(function(n){
+      var e = egpOf(n);
+      return '<div class="egp-sheet"><table>' + EGP_F.map(function(f){ return '<tr><td>' + esc(f[1]) + '</td><td>' + esc(e[f[0]] || '') + '</td></tr>'; }).join('') + '</table></div>';
+    }).join('');
+    document.body.classList.add('egp-printing');
+    var done = function(){ document.body.classList.remove('egp-printing'); window.removeEventListener('afterprint', done); };
+    window.addEventListener('afterprint', done);
+    try{ window.print(); } finally { setTimeout(done, 1000); }
+  }
+  (function(){
+    var q = document.getElementById('egp-q'), only = document.getElementById('egp-only'), list = document.getElementById('egp-list'), ed = document.getElementById('egp-edit');
+    q.addEventListener('input', function(){ egpState.q = q.value; egpListRender(); });
+    only.addEventListener('change', function(){ egpState.only = only.checked; egpListRender(); });
+    document.getElementById('egp-print-sel').addEventListener('click', function(){ egpPrint(egpRecs().map(function(x){ return x.no; }).filter(function(n){ return egpState.sel[n]; }).reverse()); });
+    list.addEventListener('click', function(e){
+      var b = e.target.closest('[data-egp]'); if(!b) return;
+      egpState.cur = b.getAttribute('data-egp'); egpRender();
+      var f = ed.querySelector('[data-eg]'); if(f && f.focus){ try{ f.focus({ preventScroll:true }); }catch(x){ f.focus(); } if(ed.scrollIntoView) ed.scrollIntoView({ block:'nearest' }); }
+    });
+    list.addEventListener('change', function(e){
+      var c = e.target.closest('[data-egs]'); if(!c) return;
+      if(c.checked) egpState.sel[c.getAttribute('data-egs')] = 1; else delete egpState.sel[c.getAttribute('data-egs')];
+      egpListRender();
+    });
+    ed.addEventListener('input', function(e){
+      var t = e.target.closest('[data-eg]'); if(!t || !egpState.cur) return;
+      var v = {}; v[t.getAttribute('data-eg')] = t.type === 'date' ? t.value : egpClean(t.value); egpSave(egpState.cur, v);
+    });
+    ed.addEventListener('change', function(e){
+      var t = e.target.closest('[data-eg]');
+      if(t && t.type !== 'date' && t.value !== egpClean(t.value)) t.value = egpClean(t.value);   /* ตัดช่องว่าง ตัวพิมพ์ใหญ่ ตอนออกจากช่อง */
+      if(e.target.hasAttribute('data-egneed') && egpState.cur){ egpSave(egpState.cur, { need:e.target.checked }); egpEditRender(); }
+    });
+    ed.addEventListener('paste', function(e){
+      var t = e.target.closest('[data-eg]'); if(!t || t.type === 'date' || !egpState.cur) return;
+      var text = (e.clipboardData || window.clipboardData).getData('text');
+      if(egpPaste(egpState.cur, t.getAttribute('data-eg'), text)) e.preventDefault();
+    });
+    ed.addEventListener('click', function(e){
+      var c = e.target.closest('[data-egcopy]'), p = e.target.closest('[data-egprint]');
+      if(c && egpState.cur){
+        var src = egpOf(c.getAttribute('data-egcopy')), cur = egpOf(egpState.cur), v = {};
+        EGP_SAME.forEach(function(f){ if(!String(cur[f] || '').trim() && src[f]) v[f] = src[f]; });
+        egpSave(egpState.cur, v); egpEditRender();
+      }
+      if(p) egpPrint([p.getAttribute('data-egprint')]);
+    });
+  })();
   var quoteCombos = [searchableSelect('quote-company', companyHint), searchableSelect('quote-mfr'), searchableSelect('quote-hist', quoteHistHint)];
   document.getElementById('quote-hist').parentNode.classList.add('combo-wide');
   document.getElementById('quote-hist').parentNode.querySelector('input').placeholder = 'พิมพ์ W… / ภย.… / ขย.… / บริษัท / ชื่อยา';
@@ -7115,6 +7318,7 @@
       'memo-y':   { page:'memo', act:function(){ memoGo('[data-act="exp-y"]'); } },
       ry:         { page:'ry' },
       cr:         { page:'ry', act:function(){ goTo($('cr-panel')); } },
+      egp:        { page:'egp', act:function(){ focusQuiet($('egp-q')); } },
       rate:{ page:'rate' }, item:{ page:'item' }, rep:{ page:'rep' }, kpi:{ page:'kpi' }, top10:{ page:'top10' }, edned:{ page:'edned' },
       value:{ page:'value' }, gpu:{ page:'gpu' }, plantop:{ page:'plantop' }, po:{ page:'po' }, disp:{ page:'disp' },
       'import':   { page:'data', act:function(){ focusQuiet($('dropzone')); flash($('dropzone')); } },
@@ -7142,6 +7346,7 @@
       }
       if(page === 'quote' || page === 'memo') histTo(page === 'memo');
       if(page === 'find') findRender();
+      if(page === 'egp'){ egpRender(); if(shOn() && Date.now() - SH.pulledAt > 60000) shSync(); }   /* เลขที่เครื่องอื่นลงไว้ (#71) */
       if(page !== cur && window.scrollTo) window.scrollTo(0, 0);
       cur = page;
       try{ localStorage.setItem(LS, page); }catch(e){}
