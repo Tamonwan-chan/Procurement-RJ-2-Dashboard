@@ -211,7 +211,8 @@ h.load({ inside:true }).then(function(p){
     Object.keys(g || {}).forEach(function(x){ d.g[x] = g[x]; }); return d;
   };
   var PPD = { ref:ppD([[600, 550]], { ppNo:'0018/2569', ppDate:'2026-03-05', ppAnn:'2025-09-18' }), last:ppD([['', 550, 'ย.817/2568', '2025-12-22']]),
-    mix:ppD([[600, ''], ['', 550, '0817/2568', '2025-12-22'], ['', 520, '0817/2568', '2025-12-22'], [600, 510, '0901/2568', '2025-12-30', 'last']], { ppAnn:'2025-09-18' }), none:ppD([['', '']]) };
+    mix:ppD([[600, ''], ['', 550, '0817/2568', '2025-12-22'], ['', 520, '0817/2568', '2025-12-22'], [600, 510, '0901/2568', '2025-12-30', 'last']], { ppAnn:'2025-09-18' }), none:ppD([['', '']]),
+    typed:ppD([['', '']], { ppOther:'ราคาที่ได้มาจากการสืบราคาจากท้องตลาด' }), reftyped:ppD([[600, ''], ['', '']], { ppAnn:'2025-09-18', ppOther:'ราคาที่ได้มาจากการสืบราคาจากท้องตลาด' }) };
   /* บก.06 (#68): same data as ภ.พิเศษ; samples PITAVASTATIN (1 item), CEFAZOLIN (7), GARDASIL (last purchase) */
   var BK = {}; PPD.ref.lines[0].pack = '1 กล่อง (100 เม็ด)'; PPD.mix.lines[1].pack = '1 กล่อง';
   Object.keys(PPD).forEach(function(key){
@@ -421,7 +422,7 @@ h.load({ inside:true }).then(function(p){
       if(memo){
         ok(b1.text.indexOf('ที่ ' + (key === 'gnon' ? 'ภว' : 'ภย') + '.0104/2569 ลงวันที่ 27 ตุลาคม 2569 ผู้อำนวยการได้อนุมัติ') > 0, 'cites the ภย. number and date');
         if(key === 'g100') ok(/^ที่ {5,}\/25\d\d\tวันที่ {6,}[ก-๙.]+ {3}25\d\d\t$/.test(find(P, /^ที่ /).text), 'blank number and day left to fill in');
-        else checkHead(P, 'ขก.0076/2569', /วันที่ {7}10 {3}พฤศจิกายน {3}2569\t/);
+        else { var th = find(P, /^ที่ /).text; ok(/^ที่ {5,}\/2569\t/.test(th) && /วันที่ {7}10 {3}พฤศจิกายน {3}2569\t/.test(th) && th.indexOf('0076') < 0, 'number left blank even when the real one is noted (Q&A 2.76), date printed'); }
         ok(!/\t$/.test(find(P, /^เรื่อง/).text), 'full first subject line has no tab (it made an empty dotted line in Word)');
         var si = P.map(function(x){ return x.text; }).join('|');
         ok(/\(นายทดสอบสอง     นามสกุลสอง\)\|\tเภสัชกรชำนาญการ\|\tเจ้าหน้าที่พัสดุ\|/.test(si), 'signed by the procurement officer');
@@ -430,6 +431,8 @@ h.load({ inside:true }).then(function(p){
         ok(/^ที่ {5,}\/2569$/.test(find(P, /^ที่ /).text), 'order number left to fill in');
         ok(/^\tสั่ง  ณ วันที่ {6,}พฤศจิกายน  พ\.ศ\. 2569$/.test(find(P, /สั่ง  ณ/).text), 'day of the order left to fill in');
         ok(!!find(P, /กำหนดราคากลางให้เป็นไปตามหนังสือกรมบัญชีกลาง .*ว\.206/) && !!find(P, /กำหนดรายละเอียดคุณลักษณะเฉพาะให้แล้วเสร็จโดยเร็ว$/), 'duties of committees 1 and 2');
+        var d3 = P.filter(function(x){ return x.text === 'โดยให้คณะกรรมการเจรจาตกลงราคากับผู้ประกอบการที่มีอาชีพขายหรือรับจ้างนั้นโดยตรง'; }).length;
+        eq(d3, big ? 1 : 0, 'duty of committee 3 as in his HYRUAN order (Q&A 2.76), only over 500,000');
         ok(!!find(P, /^\t\(นายผู้อำนวยการ   ทดสอบ\)$/), 'signed by the director');
       }
     });
@@ -453,7 +456,9 @@ h.load({ inside:true }).then(function(p){
       if(key === 'mix'){
         ok(all.indexOf(A + 'จำนวน 1 รายการ เป็นเงิน 60,000.00 บาท และรายการที่ไม่มีราคาตามมาตรา 4 (1) - (4) จำนวน 3 รายการ ใช้' + B + 'และเลขที่ ย.0901/2568 ลงวันที่ 30 ธันวาคม 2568 เป็นเงิน 158,000.00 บาท รวมกำหนดราคากลาง เป็นเงิน 218,000.00 บาท') > 0, 'mixed: items and money of each source, one order cited once');
       }
-      if(key === 'none') ok(/รายการที่ใช้ราคาจาก \.+ จำนวน 1 รายการ เป็นเงิน 50,000\.00 บาท/.test(all) && !/มาตรา 4 \([35]\)/.test(all), 'no price source: left to fill in, no section cited');
+      if(key === 'none') ok(/ในครั้งนี้ ใช้ราคาจาก \.+ กำหนดราคากลาง เป็นเงิน 50,000\.00 บาท/.test(all) && !/มาตรา 4 \([35]\)/.test(all), 'no price source: left to fill in, no section cited');
+      if(key === 'typed') ok(all.indexOf('ในครั้งนี้ ใช้ราคาจาก ราคาที่ได้มาจากการสืบราคาจากท้องตลาด กำหนดราคากลาง เป็นเงิน 50,000.00 บาท') > 0, 'no price source: typed text printed (Q&A 2.76)');
+      if(key === 'reftyped') ok(all.indexOf('เป็นเงิน 60,000.00 บาท และรายการที่ใช้ราคาจาก ราคาที่ได้มาจากการสืบราคาจากท้องตลาด จำนวน 1 รายการ เป็นเงิน 50,000.00 บาท รวมกำหนดราคากลาง เป็นเงิน 110,000.00 บาท') > 0, 'announced price + typed source: each with its money, then the total');
     });
 
     Object.keys(PPD).forEach(function(key){
@@ -465,7 +470,7 @@ h.load({ inside:true }).then(function(p){
       has('แบบ บก.06|ตารางแสดงวงเงินงบประมาณที่ได้รับจัดสรรและรายละเอียดค่าใช้จ่าย|การจัดซื้อจัดจ้างที่มิใช่งานก่อสร้าง|', 'form title');
       ok(txt.indexOf(n === 1 ? 'ซื้อยา ITEM 0 จำนวน 100 กล่อง โดยวิธีเฉพาะเจาะจง' : 'ซื้อยา จำนวน ' + n + ' รายการ โดยวิธีเฉพาะเจาะจง') > 0, 'project name: the item when there is one, else the count');
       ok(new RegExp('3\\.\\tวงเงินงบประมาณที่ได้รับจัดสรร +' + (n * 100 * 500).toLocaleString('en-US') + '\\.00 -\\tบาท').test(txt), 'budget = ภย. total');
-      var sum = { ref:'60,000.00', last:'55,000.00', mix:'218,000.00', none:'50,000.00' }[key];
+      var sum = { ref:'60,000.00', last:'55,000.00', mix:'218,000.00', none:'50,000.00', typed:'50,000.00', reftyped:'110,000.00' }[key];
       ok(new RegExp('\\tเป็นเงิน +' + sum + ' -\\tบาท').test(txt), 'reference price total = ภ.พิเศษ');
       var rows = txt.split('ที่มาราคากลาง|')[1].split('6.\t')[0].match(/\d+\|ITEM \d[^|]*\|[^|]*\|[\d,.]+\|[\d,.]+\|[^|]*\|/g) || [];
       eq(rows.length, n, 'one row per item');
@@ -483,6 +488,8 @@ h.load({ inside:true }).then(function(p){
       }
       if(key === 'mix'){ has('ลงวันที่ 18 กันยายน 2568 (1 รายการ) และราคาที่เคยซื้อ', 'mixed: count per source'); has('พัฒนาระบบยาแห่งชาติ (3 รายการ)\t|', 'mixed: second count'); ok(/ราคา\/หน่วย \(ถ้ามี\)\tบาท/.test(txt), 'no single unit price for several items'); }
       if(key === 'none') ok(!/ราคาตามประกาศ|ราคาที่เคยซื้อ/.test(txt), 'no source claimed');
+      if(key === 'typed') ok(/อ้างอิง\)  ราคาที่ได้มาจากการสืบราคาจากท้องตลาด\t\|/.test(txt) && /\|ราคาที่ได้มาจากการสืบราคาจากท้องตลาด\|/.test(txt), 'typed source in item 5 and in the row (Q&A 2.76)');
+      if(key === 'reftyped') ok(txt.indexOf('ลงวันที่ 18 กันยายน 2568 (1 รายการ) และราคาที่ได้มาจากการสืบราคาจากท้องตลาด (1 รายการ)') > 0, 'announced price + typed source, count each');
     });
 
     scope = 'history search';
@@ -565,19 +572,19 @@ h.load({ inside:true }).then(function(p){
     ov('[data-act="g-copy"]').click();
     ok(ov('[data-gw="spec.1"]').value === 'b' && ov('[data-gw="buy.2"]').value === 'c', 'copy button fills the other committees');
     ok(!/ไม่ครบ 3 คน/.test(ov('#memo-over-warn').textContent), 'warning gone once filled');
-    ok(ov('[data-gf="no"]').value === '' && /ยังไม่มีเลขเริ่ม/.test(mb.textContent), 'book not started: first number is typed');
+    ok(ov('[data-gf="no"]').value === '' && /เว้นไว้เสมอ/.test(mb.textContent), 'no ขก. number filled in (Q&A 2.76)');
     var gn = ov('[data-gf="no"]'); gn.value = 'ขก.77/2569'; fire(gn, 'input');
     var saved = [], keepSave = I.get('saveBlob'); I.set('saveBlob', function(b, n){ saved.push(n); });
     ov('[data-act="g-memo"]').click(); ov('[data-act="g-order"]').click(); I.set('saveBlob', keepSave);
     ok(/^ขก0077-2569 ภย\S+ DRUG\.docx$/.test(saved[0]), 'ขก. file name: ' + saved[0]);
     ok(/^คำสั่งแต่งตั้งกรรมการ ภย\S+ DRUG\.docx$/.test(saved[1]), 'order file name: ' + saved[1]);
     var mg = I.get('qFind')('W098-70').memo.g;
-    ok(mg.no === '0077/2569' && mg.issued && mg.oIssued && mg.ref.join() === 'a,b,c', 'number padded, export and people kept with the quote');
+    ok(mg.no === '0077/2569' && mg.issued && mg.oIssued && mg.ref.join() === 'a,b,c', 'number noted for search, export and people kept with the quote');
+    ok(!I.get('memoSet').next['ขก'], 'ขก. number not counted in a book');
     ok(/✓ ขก\. ส่งออกแล้ว/.test(ov('#memo-over-warn').textContent), 'export shown on the screen');
     I.get('memoOpen')('W099-70');
-    ok(ov('[data-gw="ref.0"]').value === 'a' && ov('[data-gf="no"]').value === I.get('memoNextNo')('ขก', I.get('memoBE')()) && /เลขถัดไปของเล่ม ขก\./.test(ov('').textContent || mb.textContent), 'next purchase: same people, next ขก. number');
-    var gd = ov('[data-gf="date"]'); gd.value = '2031-01-05'; fire(gd, 'input'); ok(ov('[data-gf="no"]').value === '0001/2574', 'ขก. restarts on 1 Jan of the พ.ศ. of its date');
-    gd.value = ''; fire(gd, 'input'); var gz = ov('[data-gf="no"]'); gz.value = ''; fire(gz, 'input'); I.get('memoOpen')('W099-70'); ok(ov('[data-gf="no"]').value === '', 'number cleared by the user stays blank (filled in by hand)');
+    ok(ov('[data-gw="ref.0"]').value === 'a' && ov('[data-gf="no"]').value === '', 'next purchase: same people, no ขก. number');
+    var gd = ov('[data-gf="date"]'); gd.value = '2031-01-05'; fire(gd, 'input'); ok(ov('[data-gf="no"]').value === '', 'date typed: still no number');
 
     /* ภ.พิเศษ section: source per item, receipt date only shown, ย. from the รย. of that delivery, announcement date remembered */
     scope = 'memo screen ภ.พิเศษ';

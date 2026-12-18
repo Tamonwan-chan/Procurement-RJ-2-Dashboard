@@ -281,7 +281,7 @@ device('เครื่อง ก').then(p => { A = p; return A.restore(backup);
     [I, J].forEach(x => x.set('todayIso', real));
   });
 }).then(() => {
-  /* 15. เลข ขก. (#68 · ข้อ 54): เล่มเดียวใช้ทุกเครื่อง จองก่อนสร้างไฟล์ เครื่องที่ช้ากว่าได้เลขถัดไป */
+  /* 15. เลข ขก. (#68 · ข้อ 2.76): ไม่เติมและไม่จองเลข พี่โอมเติมเลขหนังสือกลุ่มงานเอง · ส่งออกได้ทั้งสองเครื่อง ตัวนับใน Sheet ไม่ขยับ */
   const be = A.inside.get('memoBE')(), n = x => '00' + x + '/' + be, asked = [];
   srv.tab('เลขที่').v.push(['ขก', n(80), '', 'ทดสอบ']);
   const no = p => p.$('memo-over').querySelector('[data-gf="no"]'), msg = p => p.inside.get('memoState').msg;
@@ -289,18 +289,14 @@ device('เครื่อง ก').then(p => { A = p; return A.restore(backup);
   [A, B].forEach((p, i) => { p.window.confirm = m => { asked.push(m); return p.say !== false; }; });
   return A.sync().then(() => B.sync()).then(() => {
     [[A, 'W900-70'], [B, 'W901-70']].forEach(x => { const I = x[0].inside; I.get('quoteHist').docs.unshift({ no: x[1], series: 'W', company: 'บริษัท ทดสอบ จำกัด', date: be - 543 + '-12-15', lines: [{ id: 'X' + x[1], name: 'DRUG', qty: 1000, price: 200 }] }); I.get('memoOpen')(x[1]); });
-    assert.strictEqual(no(A).value, n(80)); assert.strictEqual(no(B).value, n(80));
+    assert.strictEqual(no(A).value, ''); assert.strictEqual(no(B).value, '', 'no ขก. number filled in');
     A.say = false; A.click(A.$('memo-over').querySelector('[data-act="g-memo"]')); return wait(100);
   }).then(() => {
-    assert.strictEqual(counter('ขก'), n(80), 'cancelled at the ภย. question: number not used'); A.say = true; return out(A);
+    assert.ok(!/^ส่งออกแล้ว/.test(msg(A)), 'cancelled at the ภย. question: nothing exported'); A.say = true; return out(A);
   }).then(m => {
-    assert.ok(m.indexOf('ส่งออกแล้ว: ขก0080-' + be) === 0, m); assert.strictEqual(counter('ขก'), n(81)); return out(B);
+    assert.ok(m.indexOf('ส่งออกแล้ว: ขก ภย') === 0, m); assert.strictEqual(counter('ขก'), n(80), 'nothing reserved'); no(B).value = '81'; B.window.document.querySelector('#memo-over [data-gf="no"]').dispatchEvent(new B.window.Event('input', { bubbles: true })); return out(B);
   }).then(m => {
-    assert.ok(/เพิ่งออกเลข ขก\./.test(m), m); assert.strictEqual(no(B).value, n(81), 'slower device gets the next number'); return out(B);
-  }).then(m => {
-    assert.ok(m.indexOf('ส่งออกแล้ว: ขก0081-' + be) === 0, m); assert.strictEqual(counter('ขก'), n(82)); return out(A);
-  }).then(m => {
-    assert.ok(m.indexOf('ส่งออกแล้ว: ขก0080-' + be) === 0, 'printing again keeps its number · ' + m); assert.strictEqual(counter('ขก'), n(82));
+    assert.ok(m.indexOf('ส่งออกแล้ว: ขก0081-' + be) === 0, 'real number noted by hand goes in the file name · ' + m); assert.strictEqual(counter('ขก'), n(80), 'still nothing reserved');
     assert.ok(asked.every(x => /^ยังไม่ได้ส่งออก ภย/.test(x)), asked.join('\n'));
     return wait(200);
   });
