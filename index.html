@@ -3807,7 +3807,7 @@
     var k = memoKindOf(doc), t = memoTotals(d), g = d.g || {}, dir = memoPerson(d.director), hosp = memoSet.org.hosp, n = d.lines.length, J = { first:1418, before:120, jc:'thaiDistribute' };
     var no = ppNoClean(g.ppNo).split('/'), DOTS = '...............................................', C = [['center', 6400]];
     var src = ppSourceText(d, k), long = src.length > 330 || k === MEMO_KIND.non;   /* หลายที่มา / หลายใบสั่งซื้อ: ขอบบน-ล่างแคบลงแบบ ขก. ให้ลายเซ็นอยู่หน้าเดียวกับเนื้อหา */
-    var body = memoHead('คณะกรรมการกำหนดราคากลาง (ราคาอ้างอิง) กลุ่มงานเภสัชกรรม', (no[0] || '           ') + ' ภ.พิเศษ/' + (no[1] || memoBE(g.ppDate)),
+    var body = memoHead('คณะกรรมการกำหนดราคากลาง (ราคาอ้างอิง) กลุ่มงานเภสัชกรรม', (no[0] || '           ') + ' ภ.พิเศษ/' + (no[1] || memoFY(g.ppDate)),
         g.ppDate ? memoDateTh(g.ppDate) : '     ' + memoMonthTh(''), 'รายงานกำหนดราคากลาง (ราคาอ้างอิง) ' + k.what + ' จำนวน ' + n + ' รายการ') +
       wPara(wRun('ตามบันทึก' + memoSet.org.dept + ' ' + hosp + ' ที่ ' + k.p + '.' + memoPadNo(d.pNo) + ' ลงวันที่ ' + memoDateTh(d.pDate) + ' ผู้อำนวยการได้อนุมัติให้ดำเนินการจัดซื้อ' + k.what +
         ' จำนวน ' + n + ' รายการ ในวงเงิน ' + fmt2(t.total) + ' บาท (' + bahtText(t.total) + ') ' + overFund(d) + ' นั้น'), J) +
@@ -4232,7 +4232,7 @@
     var doc = memoDoc(), d = memoState.d; if(!doc || !d || !overLv(memoTotals(d))) return;
     var g = d.g, k = memoKindOf(doc), order = which === 'order', pp = which === 'pp', bk = which === 'bk', say = function(m){ memoState.msg = m; document.getElementById('memo-sum').innerHTML = memoSumHtml(); };
     g.no = memoPadNo(String(g.no || '').replace(/^\s*ขก\.?\s*/, ''));
-    if(pp){ g.ppNo = ppNoClean(g.ppNo); if(/^\d+$/.test(g.ppNo)) g.ppNo = memoPadNo(g.ppNo + '/' + memoBE(g.ppDate)); }
+    if(pp){ g.ppNo = ppNoClean(g.ppNo); if(/^\d+$/.test(g.ppNo)) g.ppNo = memoPadNo(g.ppNo + '/' + memoFY(g.ppDate)); }   /* ภ.พิเศษ รันตามปีงบ (เลขจริง 0022/2570 ใน ธ.ค. 69 · ข้อ 2.73) */
     function fno(s){ return s ? s.replace(/[\\\/:*?"<>|]/g, '-') : ''; }
     var blob, name = (order ? 'คำสั่งแต่งตั้งกรรมการ ' : pp ? 'ภ.พิเศษ' + fno(g.ppNo) + ' ' : bk ? 'บก06 ' : 'ขก' + fno(g.no) + ' ') + k.p + memoPadNo(d.pNo).replace('/', '-') + ' ' + memoSafeName(doc, d) + '.docx';
     try{ blob = order ? buildMemoGO(doc, d) : pp ? buildMemoPP(doc, d) : bk ? buildMemoBK(doc, d) : buildMemoG(doc, d); }catch(err){ say('สร้างไฟล์ไม่สำเร็จ: ' + (err && err.message ? err.message : err)); return; }

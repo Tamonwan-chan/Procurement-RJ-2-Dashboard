@@ -600,8 +600,8 @@ h.load({ inside:true }).then(function(p){
     var an = ov('[data-gf="ppAnn"]'); an.value = '2026-11-16'; fire(an, 'input'); ok(mb.contains(an) && !/วันที่ประกาศราคากลาง/.test(warnP()), 'announcement date typed, box not redrawn');
     var pn = ov('[data-gf="ppNo"]'); pn.value = '19'; fire(pn, 'input'); var pd = ov('[data-gf="ppDate"]'); pd.value = '2026-12-16'; fire(pd, 'input');
     saved = []; I.set('saveBlob', function(b, n){ saved.push(n); }); ov('[data-act="g-pp"]').click(); I.set('saveBlob', keepSave);
-    ok(/^ภ\.พิเศษ0019-2569 ภย\S+ DRUG\.docx$/.test(saved[0]), 'file name: ' + saved[0]);
-    var pg2 = I.get('qFind')('W100-70').memo; ok(pg2.g.ppNo === '0019/2569' && pg2.g.ppIssued && !pg2.g.issued && pg2.lines[0].ppSrc === 'ref', 'kept with the quote, ขก. not marked as exported');
+    ok(/^ภ\.พิเศษ0019-2570 ภย\S+ DRUG\.docx$/.test(saved[0]), 'file name: ' + saved[0]);
+    var pg2 = I.get('qFind')('W100-70').memo; ok(pg2.g.ppNo === '0019/2570' && pg2.g.ppIssued && !pg2.g.issued && pg2.lines[0].ppSrc === 'ref', 'year = fiscal year (Q&A 2.73), kept with the quote, ขก. not marked as exported');
     saved = []; I.set('saveBlob', function(b, n){ saved.push(n); }); ov('[data-act="g-bk"]').click(); I.set('saveBlob', keepSave);
     ok(/^บก06 ภย\S+ DRUG\.docx$/.test(saved[0]) && I.get('qFind')('W100-70').memo.g.bkIssued && /✓ ภ\.พิเศษ.*✓ บก\.06 ส่งออกแล้ว/.test(warnP()), 'บก.06 exported and shown: ' + saved[0]);
     I.get('memoOpen')('W101-70'); ok(I.get('memoState').d.g.ppAnn === '2026-11-16' && I.get('memoState').d.g.ppNo === '', 'next purchase: last announcement date, no number');
