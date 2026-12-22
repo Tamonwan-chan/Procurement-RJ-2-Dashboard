@@ -172,6 +172,10 @@ h.load({ inside:true }).then(function(p){
   });
   GOV.form = ['องค์การเภสัชกรรม', 'ศูนย์บริการโลหิตแห่งชาติ สภากาชาดไทย', 'บริษัท ทดสอบ จำกัด'].map(I.get('memoYFormOf'));
   GOV.org = ['องค์การเภสัชกรรม', 'สภากาชาดไทย', 'ศูนย์บริการโลหิตแห่งชาติ สภากาชาดไทย'].map(I.get('memoYOrgOf'));
+  /* ขย. to the Red Cross: "ซื้อจาก" takes the agency name of the ย. form, not the short company name (his note 22 Dec 69) */
+  var rcD = memoData('other'); rcD.yForm = 'gov'; rcD.yOrg = I.get('memoYOrgOf')('สภากาชาดไทย');
+  jobs.push(Promise.resolve().then(function(){ return blobBytes(w, I.get('buildMemoK')({ no:'W013-70', series:'W', company:'สภากาชาดไทย', lines:[] }, rcD)); })
+    .then(function(buf){ GOV.rcK = unzip(buf); }, function(e){ GOV.rcK = { err:e }; }));
 
   /* installment purchase (#60): ภย. / ขย. / main ย. say "ส่งมอบเป็นงวด ๆ" by the fiscal-year end; batch orders ย.<ขย. no>.1, .2 carry their own quantities */
   var INST = {}, instD = memoData('other'), instDoc = { no:'W012-70', series:'W', company:'บริษัท ทดสอบ จำกัด', lines:[] };
@@ -310,6 +314,8 @@ h.load({ inside:true }).then(function(p){
     scope = 'ย. state seller';
     eq(GOV.form.join(), 'gov,gov,co', 'form picked from the company name');
     eq(GOV.org.join(' | '), 'องค์การเภสัชกรรม | ศูนย์บริการโลหิตแห่งชาติ สภากาชาดไทย | ศูนย์บริการโลหิตแห่งชาติ สภากาชาดไทย', 'agency name from the company name');
+    if(GOV.rcK.err) ok(false, 'Red Cross ขย. build threw: ' + (GOV.rcK.err.stack || GOV.rcK.err));
+    else { var rcBuy = find(parse(w, GOV.rcK).paras, /^ซื้อจาก /); eq(rcBuy && rcBuy.text, 'ซื้อจาก ศูนย์บริการโลหิตแห่งชาติ สภากาชาดไทย', 'Red Cross ขย.: "ซื้อจาก" full agency name'); }
     ['drug', 'non', 'budget'].forEach(function(key){
       scope = 'ย. state seller ' + key;
       var f = GOV[key]; if(!f || f.err){ ok(false, 'build threw: ' + (f && f.err && (f.err.stack || f.err))); return; }
