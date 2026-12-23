@@ -1,5 +1,6 @@
 /* เลข e-GP / GFMIS (#71): list of issued รย., status, typing, pasting a copied table, copy from the earlier installment,
-   under 5,000 = no numbers, re-export keeps the numbers, two devices editing the same รย. (merge in shApply), print box.
+   under 5,000 = no numbers, re-export keeps the numbers, two devices editing the same รย. (merge in shApply), print box;
+   step 1 (Q&A 2.82): project number entered against the exported ขย. / ย. and inherited by its รย. / รยว.
    Made-up deliveries and made-up numbers only.
    Run: node egp-test.js */
 const REPO = require('path').resolve(__dirname, '..');
@@ -113,6 +114,81 @@ const ok = (c, m) => { console.log((c ? '  ✓ ' : '  ✗ ') + m); if(c) passes+
   I.get('shApply')({ records:[{ kind:'ry', id:'P2', rev:5, data:newer }], counters:{} }, false);
   m2 = I.get('memoSet').ry.P2;
   ok(m2.egp.pay === '6912F100000077', 'numbers typed later on another device win');
+
+  /* step 1 (his workflow 23 Dec 69, Q&A 2.82): the project number comes after ขย. / ย., before the รย.; kept with the quote, inherited by every รย. of that ย. */
+  const qdoc = (no, series, kNo, at, qty, price, egp, opt) => Object.assign({ no, series, company:'บริษัท ทดสอบ ' + no + ' จำกัด', date:'2026-11-01', lines:[{ id:'X' + no, name:'TESTITEM ' + no, qty, price }],
+    memo:{ kind:series === 'WM' ? 'non' : 'drug', kNo, kDate:'2026-11-02', yDate:'2026-11-03', auto:{ p:false, k:false }, issued:kNo && at ? { k:{ no:kNo, at } } : {} } }, egp ? { egp } : {}, opt || {});
+  I.set('quoteHist', { slot:'_quotes', next:{}, docs:[
+    qdoc('W043-70', 'W', '0043/2570', '2026-11-04T00:00:00.000Z', 100, 300),
+    qdoc('W044-70', 'W', '0044/2570', '2026-11-05T00:00:00.000Z', 1, 4000),
+    qdoc('W045-70', 'W', '0045/2570', '', 100, 300),
+    qdoc('WM046-70', 'WM', '0043/2570', '2026-11-06T00:00:00.000Z', 100, 300, { proj:'69110000046', at:'2026-11-07T00:00:00.000Z' }) ] });
+  const ms = I.get('memoSet');
+  ms.ry.P6 = rec('P6', '0106/2569', '0043.1/2570', '2026-12-09', 15000);            /* installment 1 of ย.0043 */
+  ms.ry.P7 = rec('P7', '0008/2569', '0043/2570', '2026-12-10', 15000, 'non');       /* รยว. of ยว.0043 (same number, other series) */
+  $('egp-mode').querySelector('[data-egmode="k"]').click();
+  const kNos = () => [...$('egp-list').querySelectorAll('[data-egq]')].map(b => b.getAttribute('data-egq')).join();
+  ok(kNos() === 'WM046-70,W044-70,W043-70', 'step 1 lists only exported ขย. / ย., newest first (' + kNos() + ')');
+  ok($('egp-print-sel').style.display === 'none' && $('egp-mode').querySelector('[data-egmode="k"]').className === 'btn-solid', 'step 1 on: its button lit, print button hidden');
+  const kRow = key => $('egp-list').querySelector('[data-egq="' + key + '"]').closest('tr');
+  ok(/ไม่ต้องลง/.test(kRow('W044-70').textContent), 'under 5,000: no project number needed');
+  ok(/ยังไม่ลง/.test(kRow('W043-70').textContent) && /ขย\.0043\/2570/.test(kRow('W043-70').textContent) && /ย\.0043\/2570/.test(kRow('W043-70').textContent) && /รย\.0106\/2569/.test(kRow('W043-70').textContent),
+    'row: status, ขย. and ย. number, รย. already inspected against it');
+  ok(/ยว\.0043\/2570/.test(kRow('WM046-70').textContent) && /รยว\.0008\/2569/.test(kRow('WM046-70').textContent) && !/รย\.0106/.test(kRow('WM046-70').textContent), 'ยว. matched to its own รยว. only');
+  $('egp-list').querySelector('[data-egq="W043-70"]').click();
+  const fk = k => $('egp-edit').querySelector('[data-egk="' + k + '"]');
+  ok(!!fk('proj') && fk('d14').type === 'date' && !$('egp-edit').querySelector('[data-eg]'), 'step 1 asks only the project number and the step 1–4 date');
+  fk('proj').value = ' 6911 9999999 '; fire(fk('proj'), 'input'); fk('d14').value = '2026-11-08'; fire(fk('d14'), 'input');
+  const q43 = () => I.get('qFind')('W043-70');
+  ok(q43().egp.proj === '69119999999' && q43().egp.d14 === '2026-11-08' && !!q43().egp.at && !q43().memo.egp, 'kept with the quote (not inside the memo), spaces removed, edit time');
+  ok(/มีเลขที่โครงการ/.test(kRow('W043-70').textContent) && /69119999999/.test(kRow('W043-70').textContent), 'list shows the number');
+  ok(paste(fk('proj'), ['เลขที่โครงการ\t69118888888', 'เลขคุมสัญญา\t691200000009'].join('\n')) && q43().egp.proj === '69118888888', 'pasting the copied table takes the project number line');
+  fk('proj').value = '69119999999'; fire(fk('proj'), 'input');
+  only.checked = true; fire(only, 'change');
+  ok(kNos() === '', 'unfinished only: none left in step 1 (' + kNos() + ')');
+  only.checked = false; fire(only, 'change');
+  q.value = 'ย.0043'; fire(q, 'input'); ok(kNos() === 'W043-70', 'search by ย. number: ' + kNos());
+  q.value = '69110000046'; fire(q, 'input'); ok(kNos() === 'WM046-70', 'search by project number: ' + kNos());
+  q.value = ''; fire(q, 'input');
+
+  /* step 2: the รย. of that ย. shows the project number without typing it again */
+  $('egp-mode').querySelector('[data-egmode="r"]').click();
+  ok(/69119999999/.test(rowOf('P6').textContent) && /ลงแล้ว 2\/7/.test(rowOf('P6').textContent) === false && /ลงแล้ว 1\/7/.test(rowOf('P6').textContent), 'installment รย. (ย.0043.1) inherits the project number: 1 of 7');
+  ok(/69110000046/.test(rowOf('P7').textContent) && !/69119999999/.test(rowOf('P7').textContent), 'รยว. takes the ยว. number, not the ย. of the same number');
+  $('egp-list').querySelector('[data-egp="P6"]').click();
+  ok(f('proj').value === '69119999999' && f('d14').value === '2026-11-08' && /มาจาก ขย\.0043\/2570/.test($('egp-edit').textContent), 'edit box shows the inherited number and says where it came from');
+  f('contract').value = '691299999999'; fire(f('contract'), 'input');
+  ok(ms.ry.P6.egp.contract === '691299999999' && !ms.ry.P6.egp.proj, 'numbers typed at the รย. stay with the รย.; the project number is not copied');
+  $('egp-mode').querySelector('[data-egmode="k"]').click(); $('egp-list').querySelector('[data-egq="W043-70"]').click();
+  fk('proj').value = '69117777777'; fire(fk('proj'), 'input');
+  $('egp-mode').querySelector('[data-egmode="r"]').click();
+  ok(/69117777777/.test(rowOf('P6').textContent), 'corrected in step 1 → every รย. of that ย. shows the new number');
+  $('egp-list').querySelector('[data-egp="P6"]').click();
+  f('proj').value = '69116666666'; fire(f('proj'), 'input');
+  ok(ms.ry.P6.egp.proj === '69116666666' && /69116666666/.test(rowOf('P6').textContent) && q43().egp.proj === '69117777777', 'typed over at the รย.: that รย. only');
+  f('proj').value = ''; fire(f('proj'), 'input');
+  printed = 0; $('egp-edit').querySelector('[data-egprint]').click();
+  ok(printed === 1 && /^เลขที่โครงการ69117777777/.test(d.querySelector('#egp-print .egp-sheet tr').textContent), 'print box carries the inherited project number');
+
+  /* the number survives: memo page saving its copy, quote saved again, another device editing the same quote */
+  I.get('memoOpen')('W043-70'); I.get('memoKeep')();
+  ok(q43().egp && q43().egp.proj === '69117777777', 'memo page saving the memo keeps the project number');
+  I.get('recordQuotes')([{ no:'W043-70', key:'W043-70', series:'W', company:'บริษัท ทดสอบ W043-70 จำกัด', items:[{ hospcode:'XW043-70' }], lines:[{ name:'TESTITEM W043-70', qty:120, price:300 }] }], 'x.xlsx');
+  ok(q43().lines[0].qty === 120 && q43().egp && q43().egp.proj === '69117777777', 'quote reopened and saved again: project number kept');
+  const mineQ = q43();
+  SH.meta.revs['quote|W043-70'] = { rev:7, sig:sig(Object.assign({}, mineQ, { egp:undefined })) };
+  const srvQ = JSON.parse(JSON.stringify(mineQ)); delete srvQ.egp; srvQ.memo.note = 'edited elsewhere';
+  I.get('shApply')({ records:[{ kind:'quote', id:'W043-70', rev:8, data:srvQ }], counters:{} }, false);
+  ok(q43().memo.note === 'edited elsewhere' && q43().egp && q43().egp.proj === '69117777777', 'other device edited the memo meanwhile: its edit kept, and this device’s project number kept');
+  const newerQ = JSON.parse(JSON.stringify(q43())); newerQ.egp = { proj:'69115555555', at:'2099-01-01T00:00:00.000Z', by:'อีกเครื่อง' };
+  I.get('shApply')({ records:[{ kind:'quote', id:'W043-70', rev:9, data:newerQ }], counters:{} }, false);
+  ok(q43().egp.proj === '69115555555', 'project number typed later on another device wins');
+
+  /* document search shows the project number under ขย. / ย. */
+  d.querySelector('#side-nav [data-go="find"]').click();
+  const fq = $('find-q'); fq.value = '69115555555'; fire(fq, 'input');
+  const fr = [...$('find-table').querySelectorAll('tr')];
+  ok(fr.length === 1 && /W043-70/.test(fr[0].textContent) && /โครงการ 69115555555/.test(fr[0].cells[2].textContent), 'document search: found by project number, shown under ขย. / ย.');
 
   ok(page.errors.length === 0, 'no script errors' + (page.errors.length ? ': ' + page.errors.join(' | ').slice(0, 300) : ''));
   console.log(fails ? 'FAILED ' + fails + ' of ' + (passes + fails) + ' checks' : 'passed all ' + passes + ' checks');
