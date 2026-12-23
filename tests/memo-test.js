@@ -233,6 +233,19 @@ h.load({ inside:true }).then(function(p){
       .then(function(buf){ SY[key] = unzip(buf); }, function(e){ SY[key] = { err:e }; }));
   });
 
+  /* สผ. (#68): sample สผ.0001/2569 (one item, price kept); from 500,000 only; offered / negotiated price per item (his note: default = old price, new price can be typed); both paragraphs can be typed */
+  var SP = {}, spD = function(series, lines, g){
+    var d = overD(600000); d.lines[0].pack = '1 กล่อง (30 SACHET)'; if(lines) d.lines = lines;
+    Object.keys(g || {}).forEach(function(x){ d.g[x] = g[x]; }); return [series, d];
+  };
+  var two = function(){ return [{ id:'S1', name:'ITEM A', unit:'กล่อง', qty:100, price:3000 }, { id:'S2', name:'ITEM B', unit:'ขวด', qty:100, price:3000, spOld:'3000', spNew:'2900' }]; };
+  var SPD = { same:spD('W', null, { spNo:'0001/2570', spDate:'2026-12-20' }), lower:spD('W'), two:spD('W', two()), typed:spD('W', null, { spP1:'ข้อความย่อหน้าแรกที่พิมพ์เอง', spP2:'ข้อความผลการต่อรองที่พิมพ์เอง' }), non:spD('WM') };
+  SPD.lower[1].lines[0].spOld = '6000'; SPD.lower[1].lines[0].spNew = '5900';
+  Object.keys(SPD).forEach(function(key){
+    jobs.push(Promise.resolve().then(function(){ return blobBytes(w, I.get('buildMemoSP')({ no:SPD[key][0] + '016-70', series:SPD[key][0], company:'บริษัท ทดสอบ จำกัด', lines:[] }, SPD[key][1])); })
+      .then(function(buf){ SP[key] = unzip(buf); }, function(e){ SP[key] = { err:e }; }));
+  });
+
   return Promise.all(jobs).then(function(){
     Object.keys(GOT).forEach(function(name){
       var r = GOT[name]; scope = name;
@@ -494,6 +507,31 @@ h.load({ inside:true }).then(function(p){
       ok(all.indexOf('undefined') < 0, 'no undefined');
     });
 
+    Object.keys(SPD).forEach(function(key){
+      scope = 'สผ. ' + key;
+      var f = SP[key]; if(f.err){ ok(false, 'build threw: ' + (f.err.stack || f.err)); return; }
+      var P = parse(w, f).paras, all = P.map(function(x){ return x.text; }).join('|').replace(/\u00a0/g, ' '), non = key === 'non', what = non ? 'วัสดุเวชภัณฑ์ไม่ใช่ยา (เภสัช)' : 'ยา';
+      ok(!!f['word/media/garuda.png'], 'Garuda image packed');
+      ok(/^ส่วนราชการ {2}คณะกรรมการซื้อโดยวิธีเฉพาะเจาะจง กลุ่มงานเภสัชกรรม \S/.test(find(P, /^ส่วนราชการ/).text), 'sent by the purchase committee');
+      if(key === 'same') ok(/^ที่ {2}สผ\.0001\/2570\tวันที่ {7}20 {3}ธันวาคม {3}2569\t$/.test(find(P, /^ที่ /).text), 'own book, fiscal year');
+      else ok(/^ที่ {2}สผ\. {6,}\/25\d\d\tวันที่ {6,}[ก-๙.]+ {3}25\d\d\t$/.test(find(P, /^ที่ /).text), 'blank number and day left to fill in');
+      ok(all.indexOf('รายงานการสรุปผลการพิจารณาราคาซื้อ จำนวน ' + SPD[key][1].lines.length + ' รายการ') > 0, 'subject as in the sample');
+      if(key === 'typed') ok(all.indexOf('|ข้อความย่อหน้าแรกที่พิมพ์เอง|') > 0 && all.indexOf('|ข้อความผลการต่อรองที่พิมพ์เอง|') > 0 && !/ตามบันทึกข้อความขออนุมัติ|ต่อรองราคาแล้ว/.test(all), 'both paragraphs typed by hand replace the default text');
+      else ok(new RegExp('\\|ตามบันทึกข้อความขออนุมัติซื้อ' + what.replace(/[()]/g, '\\$&') + 'ที่ ' + (non ? 'ขว' : 'ขย') + '\\.0005/2570 ลงวันที่ 28 ตุลาคม 2569 อนุมัติให้ดำเนินการจัดซื้อ' + what.replace(/[()]/g, '\\$&') +
+        'จาก .*บริษัท ทดสอบ จำกัด.* ตามความในมาตรา 56 วรรคหนึ่ง \\(2\\) \\(ค\\) แห่งพระราชบัญญัติการจัดซื้อจัดจ้างและการบริหารพัสดุภาครัฐ พ\\.ศ\\. 2560 ดังรายการและราคาต่อไปนี้\\|').test(all), 'first paragraph from the ขย. (number, date, seller, section 56 (2) (ค))');
+      if(key === 'two'){
+        ok(all.indexOf('|1. ITEM A จำนวน 100 กล่อง ราคา 3,000.00 บาทต่อกล่อง เป็นเงิน 300,000.00 บาท (สามแสนบาทถ้วน)|2. ITEM B จำนวน 100 ขวด ราคา 3,000.00 บาทต่อขวด เป็นเงิน 300,000.00 บาท (สามแสนบาทถ้วน)|รวมเป็นเงินทั้งสิ้น 600,000.00 บาท (หกแสนบาทถ้วน)|') > 0, 'one line per item at the offered price, then the total');
+        ok(all.indexOf('|ในการนี้ คณะกรรมการฯ ได้ดำเนินการต่อรองราคาแล้ว บริษัทยินดีลดราคาลงเหลือ เป็นเงินทั้งสิ้น 590,000.00 บาท (ห้าแสนเก้าหมื่นบาทถ้วน)|') > 0, 'one item lowered: new total');
+      } else {
+        ok(all.indexOf('|1. TEST ITEM 1 จำนวน 100 กล่อง (30 SACHET/กล่อง) ราคา 6,000.00 บาทต่อกล่อง เป็นเงิน 600,000.00 บาท (หกแสนบาทถ้วน)|') > 0 && !/รวมเป็นเงินทั้งสิ้น/.test(all), 'item line as in the sample (pack, unit price, amount in words)');
+        if(key === 'lower') ok(all.indexOf('|ในการนี้ คณะกรรมการฯ ได้ดำเนินการต่อรองราคาแล้ว บริษัทยินดีลดราคาลงเหลือ 5,900.00 บาทต่อกล่อง เป็นเงิน 590,000.00 บาท (ห้าแสนเก้าหมื่นบาทถ้วน)|') > 0, 'price lowered: new unit price and total');
+        else if(key !== 'typed') ok(all.indexOf('|ในการนี้ คณะกรรมการฯ ได้ดำเนินการต่อรองราคาแล้ว บริษัทไม่สามารถลดราคาลงได้อีก คงยืนยันราคาเดิม คือ 600,000.00 บาท (หกแสนบาทถ้วน)|') > 0, 'price kept: wording of the sample');
+      }
+      ok(/\|จึงเรียนมาเพื่อโปรดพิจารณา หากเห็นชอบขอได้โปรดอนุมัติให้ดำเนินการต่อไปด้วย จะเป็นพระคุณ\|\t\(ลงชื่อ\)\.+\|\t\(นางสาวหัวหน้า {3}ทดสอบ\s*\)\|\tเภสัชกรชำนาญการพิเศษ\|\tทราบ ดำเนินการ\|\tลงนาม\.+\|\t\(นายผู้อำนวยการ   ทดสอบ\)\|/.test(all),
+        'closing, signed by the head (ภย. signer), then the director');
+      ok(all.indexOf('undefined') < 0 && all.indexOf('NaN') < 0, 'no undefined / NaN');
+    });
+
     Object.keys(PPD).forEach(function(key){
       scope = 'บก.06 ' + key;
       var f = BK[key]; if(f.err){ ok(false, 'build threw: ' + (f.err.stack || f.err)); return; }
@@ -655,6 +693,21 @@ h.load({ inside:true }).then(function(p){
     saved = []; I.set('saveBlob', function(b, n){ saved.push(n); }); ov('[data-act="g-sy"]').click(); I.set('saveBlob', keepSave);
     ok(/^สย0023-2570 ภย\S+ DRUG\.docx$/.test(saved[0]), 'file name: ' + saved[0]);
     var sg = I.get('qFind')('W100-70').memo.g; ok(sg.syNo === '0023/2570' && sg.syIssued && sg.syCmdDate === '2026-12-10' && /✓ สย\. ส่งออกแล้ว/.test(warnS()), 'number padded, fiscal year, kept with the quote, export shown');
+    ok(!ov('[data-act="g-sp"]'), 'สผ. not offered under 500,000');
+    /* สผ. section (from 500,000): offered price kept when a negotiated price is typed, warning until ขย. / ย. carry the new price */
+    scope = 'memo screen สผ.';
+    docs.push({ no:'W102-70', series:'W', company:'บริษัท ทดสอบ จำกัด', date:'2026-12-15', lines:[{ id:'Y1', name:'DRUG Y', qty:600, price:1000 }] });
+    I.get('memoOpen')('W102-70');
+    var sw = function(){ return ov('#memo-sp-warn').textContent; };
+    ok(!!ov('[data-act="g-sp"]') && ov('[data-ppl="spOld"][data-i="0"]').placeholder === '1,000.00' && !/ไม่เท่าวงเงิน/.test(sw()), 'step shown from 500,000: offered price defaults to the memo price, totals agree');
+    var snw = ov('[data-ppl="spNew"][data-i="0"]'); snw.value = '950'; fire(snw, 'input');
+    ok(I.get('memoState').d.lines[0].spOld === '1000' && ov('[data-ppl="spOld"][data-i="0"]').value === '1000', 'negotiated price typed: offered price stored as it was');
+    ok(/ไม่เท่าวงเงินใน ขย\./.test(sw()) && ov('[data-sp-amt="all"]').textContent === '570,000.00' && mb.contains(snw), 'warns the ขย. / ย. still has the old price; total updated without redrawing the box');
+    ok(/ลดราคาลงเหลือ 950\.00 บาทต่อ/.test(ov('textarea[data-gf="spP2"]').placeholder), 'result paragraph preview follows the price');
+    var spn = ov('[data-gf="spNo"]'); spn.value = '1'; fire(spn, 'input'); var spd = ov('[data-gf="spDate"]'); spd.value = '2026-12-20'; fire(spd, 'input');
+    saved = []; I.set('saveBlob', function(b, n){ saved.push(n); }); ov('[data-act="g-sp"]').click(); I.set('saveBlob', keepSave);
+    var spg = I.get('qFind')('W102-70').memo;
+    ok(/^สผ0001-2570 ภย\S+ DRUG\.docx$/.test(saved[0]) && spg.g.spNo === '0001/2570' && spg.g.spIssued && spg.lines[0].spNew === '950' && /✓ สผ\. ส่งออกแล้ว/.test(sw()), 'exported: ' + saved[0] + ', number padded, kept with the quote');
     I.get('memoOpen')('W101-70'); ok(I.get('memoState').d.g.ppAnn === '2026-11-16' && I.get('memoState').d.g.ppNo === '', 'next purchase: last announcement date, no number');
     ok(I.get('memoState').d.g.syNo === '' && I.get('memoState').d.g.syCmd === '' && !I.get('memoState').d.g.syIssued, 'next purchase: no สย. number, order back to its ภย.');
     I.get('memoSet').pick.g.ppSheet = 'ราคากลาง 19-09-68'; delete I.get('qFind')('W101-70').memo; I.get('memoOpen')('W101-70');
