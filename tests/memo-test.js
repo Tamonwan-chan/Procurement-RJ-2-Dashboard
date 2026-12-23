@@ -225,6 +225,13 @@ h.load({ inside:true }).then(function(p){
     jobs.push(Promise.resolve().then(function(){ return blobBytes(w, I.get('buildMemoPP')({ no:'W014-70', series:'W', company:'บริษัท ทดสอบ จำกัด', lines:[] }, PPD[key])); })
       .then(function(buf){ PP[key] = unzip(buf); }, function(e){ PP[key] = { err:e }; }));
   });
+  /* สย. (#68): sample สย.0019/2569; signed by the specification committee (set 2 of ขก.); the order cited defaults to the ภย. (question 60) */
+  var SY = {}, syD = function(series, g){ var d = overD(150000); Object.keys(g || {}).forEach(function(x){ d.g[x] = g[x]; }); return [series, d]; };
+  var SYD = { blank:syD('W'), typed:syD('W', { syNo:'0023/2570', syDate:'2026-12-20', syCmd:'ภย.0119/2570', syCmdDate:'2026-11-16' }), non:syD('WM') };
+  Object.keys(SYD).forEach(function(key){
+    jobs.push(Promise.resolve().then(function(){ return blobBytes(w, I.get('buildMemoSY')({ no:SYD[key][0] + '015-70', series:SYD[key][0], company:'บริษัท ทดสอบ จำกัด', lines:[] }, SYD[key][1])); })
+      .then(function(buf){ SY[key] = unzip(buf); }, function(e){ SY[key] = { err:e }; }));
+  });
 
   return Promise.all(jobs).then(function(){
     Object.keys(GOT).forEach(function(name){
@@ -467,6 +474,26 @@ h.load({ inside:true }).then(function(p){
       if(key === 'reftyped') ok(all.indexOf('เป็นเงิน 60,000.00 บาท และรายการที่ใช้ราคาจาก ราคาที่ได้มาจากการสืบราคาจากท้องตลาด จำนวน 1 รายการ เป็นเงิน 50,000.00 บาท รวมกำหนดราคากลาง เป็นเงิน 110,000.00 บาท') > 0, 'announced price + typed source: each with its money, then the total');
     });
 
+    Object.keys(SYD).forEach(function(key){
+      scope = 'สย. ' + key;
+      var f = SY[key]; if(f.err){ ok(false, 'build threw: ' + (f.err.stack || f.err)); return; }
+      var P = parse(w, f).paras, all = P.map(function(x){ return x.text; }).join('|').replace(/\u00a0/g, ' '), what = key === 'non' ? 'วัสดุเวชภัณฑ์ไม่ใช่ยา (เภสัช)' : 'ยา';
+      ok(!!f['word/media/garuda.png'], 'Garuda image packed');
+      ok(/^ส่วนราชการ {2}คณะกรรมการกำหนดรายละเอียดคุณลักษณะเฉพาะ กลุ่มงานเภสัชกรรม\t$/.test(find(P, /^ส่วนราชการ/).text), 'sent by the specification committee');
+      if(key === 'typed') ok(/^ที่ {2}สย\.0023\/2570\tวันที่ {7}20 {3}ธันวาคม {3}2569\t$/.test(find(P, /^ที่ /).text), 'number of its own book, fiscal year');
+      else ok(/^ที่ {2}สย\. {6,}\/25\d\d\tวันที่ {6,}[ก-๙.]+ {3}25\d\d\t$/.test(find(P, /^ที่ /).text), 'blank number and day left to fill in');
+      ok(all.indexOf('รายงานการกำหนดรายละเอียดคุณลักษณะเฉพาะซื้อ' + what + ' จำนวน 1 รายการ') > 0, 'subject');
+      var cmd = key === 'typed' ? 'ภย.0119/2570 ลงวันที่ 16 พฤศจิกายน 2569' : (key === 'non' ? 'ภว' : 'ภย') + '.0104/2569 ลงวันที่ 27 ตุลาคม 2569';
+      ok(new RegExp('\\|ตามคำสั่ง\\S.* ที่ ' + cmd.replace(/[.()\/]/g, '\\$&') + ' ผู้อำนวยการได้แต่งตั้งให้ผู้มีรายนามท้ายบันทึกนี้เป็นคณะกรรมการกำหนดรายละเอียดคุณลักษณะเฉพาะซื้อ').test(all), 'order cited: ' + (key === 'typed' ? 'typed' : 'the ภย. by default'));
+      ok(all.indexOf(what + ' จำนวน 1 รายการ ในวงเงิน 150,000.00 บาท (หนึ่งแสนห้าหมื่นบาทถ้วน) ') > 0 && /ประจำปีงบประมาณ พ\.ศ\. 2570 นั้น\|/.test(all), 'amount, words and fiscal year');
+      ok(all.indexOf('|ในการนี้ คณะกรรมการฯ ได้ดำเนินการกำหนดรายละเอียดคุณลักษณะเฉพาะซื้อ' + what + ' จำนวน 1 รายการ ดังกล่าวเสร็จเรียบร้อย ตามรายละเอียดที่แนบ|') > 0, 'second paragraph as in the sample');
+      ok(!/จึงเรียนมา/.test(all), 'no closing line (none in the sample)');
+      var raw = String(f['word/document.xml']).replace(/<w:tab\/>/g, '\t').replace(/<w:br\/>/g, '\n').replace(/<\/w:p>/g, '|').replace(/<[^>]+>/g, '');
+      ok(/\|\(ลงชื่อ\)\.+ประธานกรรมการ\|\(นายทดสอบสอง[^)|]*\)\|\(ลงชื่อ\)\.+กรรมการ\n\(นางสาวทดสอบหนึ่ง[^)|]*\)\|\(ลงชื่อ\)\.+กรรมการ\n\([^)|]*ทดสอบสาม[^)|]*\)\|\tทราบ ดำเนินการ\|\tลงนาม\.+\|\t\(นายผู้อำนวยการ   ทดสอบ\)\|/.test(raw),
+        'specification committee (chair, two members side by side) then the director');
+      ok(all.indexOf('undefined') < 0, 'no undefined');
+    });
+
     Object.keys(PPD).forEach(function(key){
       scope = 'บก.06 ' + key;
       var f = BK[key]; if(f.err){ ok(false, 'build threw: ' + (f.err.stack || f.err)); return; }
@@ -617,7 +644,19 @@ h.load({ inside:true }).then(function(p){
     var pg2 = I.get('qFind')('W100-70').memo; ok(pg2.g.ppNo === '0019/2570' && pg2.g.ppIssued && !pg2.g.issued && pg2.lines[0].ppSrc === 'ref', 'year = fiscal year (Q&A 2.73), kept with the quote, ขก. not marked as exported');
     saved = []; I.set('saveBlob', function(b, n){ saved.push(n); }); ov('[data-act="g-bk"]').click(); I.set('saveBlob', keepSave);
     ok(/^บก06 ภย\S+ DRUG\.docx$/.test(saved[0]) && I.get('qFind')('W100-70').memo.g.bkIssued && /✓ ภ\.พิเศษ.*✓ บก\.06 ส่งออกแล้ว/.test(warnP()), 'บก.06 exported and shown: ' + saved[0]);
+    /* สย. section: order cited defaults to the ภย., number typed, year = fiscal year */
+    scope = 'memo screen สย.';
+    var warnS = function(){ return ov('#memo-sy-warn').textContent; };
+    ok(ov('[data-gf="syCmd"]').value === '' && /^ภย\.\d{4}\/\d{4}$/.test(ov('[data-gf="syCmd"]').placeholder) && ov('[data-gf="syCmdDate"]').value === I.get('memoState').d.pDate, 'order cited: ภย. number and date shown as the default');
+    var sn = ov('[data-gf="syNo"]'); sn.value = 'สย.23'; fire(sn, 'input'); var sd = ov('[data-gf="syDate"]'); sd.value = '2026-12-01'; fire(sd, 'input');
+    var sc = ov('[data-gf="syCmdDate"]'); sc.value = '2026-12-10'; fire(sc, 'input');
+    ok(mb.contains(sn) && /วันที่ สย\. อยู่ก่อนวันที่คำสั่งที่อ้าง/.test(warnS()), 'date before the order: warned, box not redrawn');
+    sd = ov('[data-gf="syDate"]'); sd.value = '2026-12-20'; fire(sd, 'input'); ok(!/อยู่ก่อน/.test(warnS()), 'warning gone once the date is later');
+    saved = []; I.set('saveBlob', function(b, n){ saved.push(n); }); ov('[data-act="g-sy"]').click(); I.set('saveBlob', keepSave);
+    ok(/^สย0023-2570 ภย\S+ DRUG\.docx$/.test(saved[0]), 'file name: ' + saved[0]);
+    var sg = I.get('qFind')('W100-70').memo.g; ok(sg.syNo === '0023/2570' && sg.syIssued && sg.syCmdDate === '2026-12-10' && /✓ สย\. ส่งออกแล้ว/.test(warnS()), 'number padded, fiscal year, kept with the quote, export shown');
     I.get('memoOpen')('W101-70'); ok(I.get('memoState').d.g.ppAnn === '2026-11-16' && I.get('memoState').d.g.ppNo === '', 'next purchase: last announcement date, no number');
+    ok(I.get('memoState').d.g.syNo === '' && I.get('memoState').d.g.syCmd === '' && !I.get('memoState').d.g.syIssued, 'next purchase: no สย. number, order back to its ภย.');
     I.get('memoSet').pick.g.ppSheet = 'ราคากลาง 19-09-68'; delete I.get('qFind')('W101-70').memo; I.get('memoOpen')('W101-70');
     eq(I.get('memoState').d.g.ppAnn, '', 'another ราคากลาง sheet: date not carried over');
     st.lookups = L0; I.get('memoSet').ry = ry0;
