@@ -445,12 +445,13 @@
     body.egp-printing > *:not(#egp-print){ display:none !important; }
     body.egp-printing{ max-width:none; margin:0; padding:0; background:#fff; }
     body.egp-printing #egp-print{ display:block; }
-    #egp-print .egp-sheet{ position:relative; height:262mm; break-after:page; page-break-after:always; }
+    /* ขอบกระดาษ 0 = Chrome ไม่พิมพ์วันที่ / ชื่อหน้า / ที่อยู่เว็บที่หัวและท้ายกระดาษหลังใบ รย. · ระยะ 15 มม. ย้ายมาเป็นตำแหน่งกรอบแทน (กรอบอยู่ที่เดิม) */
+    #egp-print .egp-sheet{ position:relative; height:292mm; break-after:page; page-break-after:always; }
     #egp-print .egp-sheet:last-child{ break-after:auto; page-break-after:auto; }
-    #egp-print table{ position:absolute; left:0; bottom:0; width:auto; min-width:0; border-collapse:collapse; border:1.5pt solid #000; font-family:Tahoma, sans-serif; font-size:12pt; color:#000; }
+    #egp-print table{ position:absolute; left:15mm; bottom:15mm; width:auto; min-width:0; border-collapse:collapse; border:1.5pt solid #000; font-family:Tahoma, sans-serif; font-size:12pt; color:#000; }
     #egp-print td{ border:0.75pt solid #555; padding:2.2mm 3mm; min-width:30mm; }
     #egp-print td + td{ min-width:48mm; }
-    @page{ size:A4; margin:15mm; }
+    @page{ size:A4; margin:0; }
   }
 </style>
 
@@ -923,7 +924,7 @@
 
   /* VERSION: รุ่นที่ขึ้นหน้าจริง แสดงใต้ชื่อโปรแกรมและท้ายหน้า
      แก้ทุกครั้งที่ติด tag ออกรุ่นใหม่บน master (เช่น v2.0.1) ให้ตรงกับ tag */
-  var APP_VERSION = { tag:'v3.1', date:'22 ธ.ค. 2569' };
+  var APP_VERSION = { tag:'v3.1.1', date:'23 ธ.ค. 2569' };
 
   /* CREDIT: ห้ามลบหรือแก้ไข */
   var CREDIT = {
@@ -5778,7 +5779,7 @@
   var EGP_F = [['proj', 'เลขที่โครงการ', 'ตัวเลข 11 หลัก'], ['contract', 'เลขคุมสัญญา', 'ตัวเลข 12 หลัก'], ['deliver', 'เลขคุมส่งมอบ', 'เช่น 6912D…'],
     ['insp', 'เลขคุมตรวจรับ', 'เช่น 6912A…'], ['pay', 'เลขคุมเบิกจ่ายเงิน', 'เช่น 6912F…'], ['gf', 'เลข GF', '41… 10 หลัก'], ['gfIn', 'เลขตรวจรับ GF', '61… 10 หลัก']];
   var EGP_D = [['d14', 'e-GP ขั้นที่ 1–4'], ['d58', 'e-GP ขั้นที่ 5–8'], ['dGf', 'GFMIS']];
-  var EGP_SAME = ['proj', 'contract', 'gf'];   /* ซอยบิล: งวดต่อไปของ ขย. เดียวกันใช้เลขเดิม (ค่าตั้งต้น · ร่าง P10) */
+  var EGP_SAME = ['proj', 'contract'];   /* ซอยบิล: งวดต่อไปของ ขย. เดียวกันใช้เลขที่โครงการ (e-GP ใบสั่งซื้อใหญ่) และเลขคุมสัญญาเดิม · เลข GF เป็นใบสั่งซื้อย่อยคนละเลขทุกงวด (พี่โอม 23 ธ.ค. 69 · ข้อ 89 · ข้อ 2.80) */
   var EGP_MIN = 5000, EGP_MAX = 200, egpState = { q:'', only:false, cur:null, sel:{} }, egpTimer = null;
   function egpOf(n){ var r = memoSet && memoSet.ry && memoSet.ry[n]; return r && r.egp || {}; }
   function egpFilled(e){ return EGP_F.filter(function(f){ return String(e[f[0]] || '').trim(); }).length; }
@@ -5822,7 +5823,7 @@
     var n = Object.keys(egpState.sel).length, b = document.getElementById('egp-print-sel');
     b.disabled = !n; b.textContent = 'พิมพ์กรอบเลขที่ติ๊ก' + (n ? ' (' + n + ' ใบ)' : '');
   }
-  /* ใบก่อนของ ขย. เดียวกัน (ซอยบิล) ที่ลงเลขที่โครงการ / คุมสัญญา / GF แล้ว */
+  /* ใบก่อนของ ขย. เดียวกัน (ซอยบิล) ที่ลงเลขที่โครงการ / คุมสัญญาแล้ว */
   function egpSibling(no){
     var r = memoSet.ry[no], kn = String(r.kNo || '').trim(); if(!kn) return null;
     var k = ryKind(r).k, best = null;
@@ -5842,7 +5843,7 @@
     box.innerHTML = '<div class="memo-step">ลงเลข ' + esc(row.ry) + (row.memo ? ' · ' + esc(row.memo) : '') + ' · ' + esc(row.company) + (row.total == null ? '' : ' · ฿' + fmt2(row.total)) + '</div>' +
       (row.items ? '<div class="table-note" style="margin:0 0 4px">' + esc(row.items) + '</div>' : '') +
       (row.total != null && row.total < EGP_MIN ? '<label class="check"><input type="checkbox" data-egneed' + (e.need ? ' checked' : '') + '> ยอดต่ำกว่า 5,000 แต่ใบนี้มีเลข e-GP / GF (ต้องลงเลข)</label>' : '') +
-      (gap ? '<div class="table-tools"><button type="button" class="btn-ghost" data-egcopy="' + esc(sib.no) + '">ใช้เลขที่โครงการ / เลขคุมสัญญา / เลข GF จาก ' + esc(sib.row.ry) + ' (งวดก่อนของ ' + esc(row.memo) + ')</button></div>' : '') +
+      (gap ? '<div class="table-tools"><button type="button" class="btn-ghost" data-egcopy="' + esc(sib.no) + '">ใช้เลขที่โครงการ / เลขคุมสัญญา จาก ' + esc(sib.row.ry) + ' (งวดก่อนของ ' + esc(row.memo) + ')</button></div>' : '') +
       '<div class="egp-grid">' + EGP_F.map(function(f){
         return '<label class="q-field">' + esc(f[1]) + ' <input class="q-in" data-eg="' + f[0] + '" value="' + esc(e[f[0]] || '') + '" placeholder="' + esc(f[2]) + '" autocomplete="off" spellcheck="false"></label>';
       }).join('') + '</div>' +

@@ -52,13 +52,14 @@ const ok = (c, m) => { console.log((c ? '  ✓ ' : '  ✗ ') + m); if(c) passes+
   ok(I.get('memoSet').ry.P1.egp.gfIn === '6100000001' && /ครบ/.test(rowOf('P1').textContent), 'all 7 → "ครบ"');
   ok(!paste(f('pay'), '6912F100000009'), 'a single number pastes normally');
 
-  /* installment: P2 has the same ขย. → copy project / contract / GF */
+  /* installment: P2 has the same ขย. → copy project / contract only; GF is a new sub-PO each delivery (his answer 23 Dec 69, Q&A 2.80) */
   $('egp-list').querySelector('[data-egp="P2"]').click();
   const cp = $('egp-edit').querySelector('[data-egcopy]');
   ok(!!cp && cp.getAttribute('data-egcopy') === 'P1', 'second installment offers the numbers of the first (same ขย.)');
   cp.click();
   const e2 = I.get('memoSet').ry.P2.egp;
-  ok(e2.proj === '69110000001' && e2.contract === '691200000001' && e2.gf === '4100000001' && !e2.deliver && !e2.insp && !e2.pay && !e2.gfIn, 'copies only project / contract / GF');
+  ok(e2.proj === '69110000001' && e2.contract === '691200000001' && !e2.gf && !e2.deliver && !e2.insp && !e2.pay && !e2.gfIn, 'copies only project / contract (GF stays empty)');
+  ok(!/เลข GF/.test(cp.textContent), 'copy button does not mention GF');
   ok(!$('egp-edit').querySelector('[data-egcopy]'), 'copy button gone once filled');
 
   /* under 5,000 can still be marked as needing numbers */
@@ -73,7 +74,7 @@ const ok = (c, m) => { console.log((c ? '  ✓ ' : '  ✗ ') + m); if(c) passes+
   ok(listNos() === 'P4,P3,P2', 'unfinished only: ' + listNos());
   only.checked = false; fire(only, 'change');
   const q = $('egp-q'); q.value = '4100000001'; fire(q, 'input');
-  ok(listNos() === 'P2,P1', 'search by GF number: ' + listNos());
+  ok(listNos() === 'P1', 'search by GF number (GF is per installment, so only P1 has it): ' + listNos());
   q.value = 'ขย.0040'; fire(q, 'input');
   ok(listNos() === 'P2,P1', 'search by ขย. number');
   q.value = ''; fire(q, 'input');
@@ -93,6 +94,8 @@ const ok = (c, m) => { console.log((c ? '  ✓ ' : '  ✗ ') + m); if(c) passes+
   ok(sheets.length === 2 && sheets[0].querySelectorAll('tr').length === 7, 'one box per sheet, 7 rows');
   ok(/^เลขที่โครงการ69110000001/.test(sheets[0].querySelector('tr').textContent) && /เลขตรวจรับ GF6100000001/.test(sheets[0].textContent), 'box rows = label + number, oldest first (P1)');
   ok(d.getElementById('egp-print').parentNode === d.body, 'print box is a direct child of body (only it prints)');
+  const css = [...d.querySelectorAll('style')].map(x => x.textContent).join('\n');
+  ok(/@page\{\s*size:A4;\s*margin:0;\s*\}/.test(css) && /#egp-print table\{[^}]*left:15mm;\s*bottom:15mm;/.test(css), 'page margin 0 (no browser date / URL on the back of the รย.), box still 15 mm from the bottom-left corner');
   await new Promise(r => setTimeout(r, 1100));
   ok(!d.body.classList.contains('egp-printing'), 'print class removed afterwards');
 
