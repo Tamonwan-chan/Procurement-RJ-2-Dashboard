@@ -479,7 +479,8 @@
     <button type="button" class="si" data-go="ry">รย. (ยา) / รยว. (มิใช่ยา)</button></div>
   <div class="sg"><div class="sg-t"><i aria-hidden="true">฿</i>เอกสารการเงิน</div>
     <button type="button" class="si" data-go="cr">รายงานเจ้าหนี้การค้า <small>ภ-</small></button>
-    <button type="button" class="si" data-go="egp" title="ลงเลข e-GP / GFMIS ของ รย. ที่ออกแล้ว และพิมพ์กรอบเลขหลังใบ รย.">เลข e-GP / GFMIS</button></div>
+    <button type="button" class="si" data-go="egp" title="ลงเลข e-GP / GFMIS ของ รย. ที่ออกแล้ว และพิมพ์กรอบเลขหลังใบ รย.">เลข e-GP / GFMIS</button>
+    <button type="button" class="si" data-go="reg" title="ส่งออก Excel 1 แถวต่อ 1 ภย. / ภว. เรียงคอลัมน์ตามทะเบียนคุมใช้จ่ายของ รพ. ไว้คัดลอกไปวาง">ทะเบียนคุมใช้จ่าย</button></div>
   <div class="sg"><div class="sg-t"><i aria-hidden="true">≡</i>ข้อมูลยาและสถิติ</div>
     <div class="si multi"><button type="button" data-go="rate">อัตราการใช้ยา</button> · <button type="button" data-go="item">รายการยา</button></div>
     <div class="si multi"><button type="button" data-go="rep">รายงานสถิติ</button> · <button type="button" data-go="kpi">เดือนสำรอง</button></div>
@@ -785,6 +786,27 @@
   </div>
   <div class="table-scroll" id="egp-list" style="max-height:360px"></div>
   <div id="egp-edit"></div>
+</section>
+
+<!-- ส่งออกทะเบียนคุมใช้จ่าย (#76 · พี่โอม 23–24 ธ.ค. 69 · Q&A 2.82, 2.83 ข้อ 95): คัดลอกไปวางในทะเบียนที่ใช้ร่วมกับงานแผน / พัสดุ -->
+<section class="panel" id="reg-panel" data-view="reg">
+  <header>
+    <h2>ทะเบียนคุมใช้จ่าย</h2>
+    <span class="hint">1 แถวต่อ 1 ภย. / ภว. · ขย. และ ย. แยกคอลัมน์ · เลข GF จากหน้าเลข e-GP / GFMIS</span>
+  </header>
+  <p class="desc">ส่งออก Excel เรียงคอลัมน์ A–AN ตรงกับแผ่น "ค่าใช้สอย+วัสดุ+ครุภัณฑ์+งบกลาง" ของทะเบียน แล้วคัดลอกไปวางต่อท้าย · ช่องที่โปรแกรมไม่มีข้อมูลเว้นว่าง (หัวคอลัมน์สีเทา): ครั้งที่ · ยอดสะสม · วันที่และสถานะของงานแผน · วันที่รับบันทึก · <b>ถ้า ภย. นั้นมีแถวในทะเบียนอยู่แล้ว อย่าวางทั้งแถว</b> ให้คัดลอกเฉพาะ R–AC และ AF–AK ไม่อย่างนั้นช่องของงานแผนจะถูกทับเป็นช่องว่าง</p>
+  <div class="table-tools">
+    <label class="q-field">วันที่ ภย. / ภว. ตั้งแต่ <input class="q-in" type="date" id="reg-from"></label>
+    <label class="q-field">ถึง <input class="q-in" type="date" id="reg-to"></label>
+    <select class="search field-select" id="reg-stage" aria-label="ขั้นตอน"><option value="all">ทุกใบ</option><option value="y">ออก ย. / ยว. แล้ว</option><option value="gf">มีเลข GF แล้ว</option></select>
+    <input class="search" id="reg-q" type="search" style="min-width:260px" placeholder="ค้นหาเลข ภย. / ขย. / บริษัท / ชื่อยา / เลข GF" aria-label="ค้นหาในทะเบียน">
+  </div>
+  <div class="table-scroll" id="reg-list" style="max-height:460px"></div>
+  <div class="table-tools" style="margin:10px 0 0">
+    <button type="button" class="btn-solid" id="reg-export" disabled>ส่งออก Excel</button>
+    <button type="button" class="btn-ghost" id="reg-clear" hidden>ล้างที่ติ๊ก</button>
+  </div>
+  <div class="table-note" id="reg-note"></div>
 </section>
 
 <section class="panel" id="po-panel" data-view="po">
@@ -1929,7 +1951,7 @@
     });
     SH.pulledAt = Date.now(); SH.meta.pulledAt = new Date().toISOString();
     shStore([quoteHist, memoSet, SH.meta]);
-    renderQuote(); if(ryState.open) renderRy(); if(egpOpen()) egpRender();
+    renderQuote(); if(ryState.open) renderRy(); if(egpOpen()) egpRender(); if(regOpen()) regRender();
   }
 
   /* ซิงก์แบบรอผล: ติดต่อไม่ได้ = error (ใช้ก่อนออกเลขเก่าซ้ำ ต้องเห็นใบของเครื่องอื่นก่อน) */
@@ -6193,6 +6215,156 @@
       if(p) egpPrint([p.getAttribute('data-egprint')]);
     });
   })();
+  /* ---- ทะเบียนคุมใช้จ่าย (#76 · พี่โอม 23–24 ธ.ค. 69 · Q&A 2.82, 2.83 ข้อ 95) ----
+     1 แถว = 1 ภย. / ภว. ที่ออกแล้ว (นับเลขเหมือนช่อง "ใบที่ส่งออกแล้ว") เรียงคอลัมน์ A–AN ตามแผ่น "ค่าใช้สอย+วัสดุ+ครุภัณฑ์+งบกลาง" ของทะเบียนจริง
+     ดูจากแถวของเภสัชในทะเบียน: วันที่เป็นวันที่จริงแต่ปีเป็น พ.ศ. (2569-11-09) · เลข GF เป็นตัวเลข · AE–AK ซ้ำกับ Q–AC
+     ซอยบิล (หลาย ย. ย่อย / รย. / เลข GF ต่อ 1 ภย.): แถวเดียว ขึ้นบรรทัดใหม่ในช่อง จำนวนเงิน / งวด = ยอดรับรวม (ค่าตั้งต้น ข้อ 97)
+     สถานะ "ส่งการเงิน" + วันที่ส่ง = อยู่ในรายงานเจ้าหนี้แล้วทุก รย. (ค่าตั้งต้น ข้อ 97) */
+  var REG_HEAD = ['ครั้งที่', 'หมวดหลัก', 'หมวดย่อย', 'ภารกิจ', 'หน่วยงาน', 'บันทึกที่', 'วันที่บันทึก', 'รายการ', 'อนุมัติหลักการ\nที่ผ่านมา', 'วงเงิน\nอนุมัติหลักการครั้งนี้', 'รวม\nอนุมัติหลักการ',
+    'วันที่เสนออนุมัติ\n(งานแผน)', 'วันที่\nผอ.ลงนามอนุมัติ', 'ระยะเวลา', 'สถานะ', 'คอลัมน์ 1', 'วันที่รับบันทึก', 'วงเงิน', 'บริษัท', 'เลขขออนุมัติ', 'วันที่', 'สัญญา/ใบสั่ง', 'วันที่', 'เลขที่ PO\nระบบ New GFMIS',
+    'เลขตรวจรับวัสดุ', 'เลขตรวจรับ\nคลัง - ครุภัณฑ์', 'จำนวนเงิน/งวด', 'สถานะ', 'วันที่ส่ง', '', 'วันที่รับบันทึก', 'สัญญา/ใบสั่งเช่า', 'เลขที่ PO\nในระบบ New GFMIS', 'วันที่ออก PO', 'วงเงิน', 'สถานะ', 'วันที่ส่ง', '',
+    'วันที่รับบันทึก', 'เลขที่\nเอกสารการเงิน'];
+  var REG_BAND = { J:'งานงบประมาณ', X:'กลุ่มงานพัสดุและบำรุงรักษา', AG:'กลุ่มงานเภสัชกรรม' };
+  var REG_EMPTY = ['A', 'I', 'K', 'L', 'M', 'N', 'O', 'P', 'Q', 'AE', 'AM', 'AN'];   /* โปรแกรมไม่มีข้อมูล */
+  var REG_W = [7, 11, 20, 9, 10, 15, 12, 48, 13, 15, 13, 14, 14, 9, 10, 9, 13, 14, 34, 14, 12, 14, 12, 16, 15, 16, 14, 12, 12, 3, 13, 15, 16, 12, 14, 12, 12, 3, 13, 14];
+  var REG_DATE = 'mm-dd-yy', REG_MONEY = '#,##0.00', REG_MAX = 300;   /* mm-dd-yy = รูปแบบ "วันที่แบบสั้น" ของเครื่อง (รหัส 14) แบบเดียวกับในทะเบียน */
+  var regState = { from:null, to:'', stage:'all', q:'', sel:{}, busy:false, msg:'' }, regTimer = null;
+  function regOpen(){ var el = document.getElementById('reg-panel'); return !!el && el.classList.contains('view-on'); }
+  function regCol(i){ return i < 26 ? String.fromCharCode(65 + i) : 'A' + String.fromCharCode(39 + i); }   /* 0 → A · 26 → AA */
+  /* วันที่แบบในทะเบียน: เลขลำดับวันของ Excel ที่ปีเป็น พ.ศ. · 29 ก.พ. ไม่มีจริงในปี พ.ศ. (2571 หาร 4 ไม่ลงตัว) = เขียนเป็นข้อความ */
+  function regDate(iso){
+    var q = String(iso || '').split('-').map(Number); if(q.length !== 3 || !q[0] || !q[1] || !q[2]) return null;
+    if(q[1] === 2 && q[2] === 29) return '29/2/' + (q[0] + 543);
+    return Date.UTC(q[0] + 543, q[1] - 1, q[2]) / 86400000 + 25569;
+  }
+  /* เลขเดียว = ตัวเลข (GF) หรือข้อความ · หลายเลข (ซอยบิล) = คนละบรรทัดในช่องเดียว */
+  function regJoin(list, asNum){
+    var u = list.map(function(x){ return String(x || '').trim(); }).filter(function(x, i, a){ return x && a.indexOf(x) === i; });
+    return !u.length ? null : u.length === 1 && asNum && /^[1-9]\d{0,14}$/.test(u[0]) ? Number(u[0]) : u.join('\n');
+  }
+  function regWhat(k, lines){
+    var pre = 'ขอซื้อวัสดุเวชภัณฑ์' + (k === MEMO_KIND.non ? 'ไม่ใช่ยา' : ' (เภสัช)'), l = lines[0];
+    if(lines.length !== 1) return pre + ' จำนวน ' + lines.length + ' รายการ';
+    return pre + ' ' + String(l.name || '').replace(/\s+/g, ' ').trim() + (+l.qty > 0 ? ' จำนวน ' + fmt1(+l.qty) + (l.unit ? ' ' + l.unit : '') : '');
+  }
+  function regRows(){
+    var byK = {}, out = [];
+    Object.keys(memoSet && memoSet.ry || {}).forEach(function(n){
+      var x = memoSet.ry[n], b = x && x.done && egpBase(x.kNo); if(!b) return;
+      var key = ryKind(x).k + '.' + b; (byK[key] = byK[key] || []).push(n);
+    });
+    (quoteHist && quoteHist.docs || []).forEach(function(d){
+      var m = d.memo; if(!m) return;
+      var k = egpKKind(d), nos = quoteMemoNos(d), iss = m.issued || {};
+      function of(pre){ return nos.filter(function(x){ return x.indexOf(pre + '.') === 0; })[0] || ''; }
+      var p = of(k.p); if(!p) return;
+      var kk = of(k.k), kn = kk.slice(k.k.length + 1), lines = m.lines && m.lines.length ? m.lines : d.lines || [];
+      var rys = kk ? (byK[k.k + '.' + egpBase(kn)] || []).slice().sort(function(a, b){ return shNoCmp(memoSet.ry[a].rNo, memoSet.ry[b].rNo) || 0; }) : [];
+      /* ย. ใช้เลขเดียวกับ ขย. ขึ้นเมื่อส่งออก ย. (หรือใบงวด) แล้ว หรือมีใบตรวจรับแล้ว (บันทึกเก่าไม่มีเวลาส่งออก) */
+      var y = kk && (iss.y || (m.calls || []).some(function(c){ return c.issued; }) || rys.length) ? k.y + '.' + kn : '';
+      var egp = rys.map(egpOf), sums = rys.map(function(n){ return crRow(n).total; }), crs = rys.map(function(n){ return memoSet.ry[n].cr; });
+      var sent = rys.length > 0 && crs.every(function(c){ return c && c.no; });
+      out.push({ key:qKey(d), k:k, p:p, pDate:m.pDate || '', what:regWhat(k, lines), total:memoTotals({ lines:lines, layout:m.layout || memoLayoutOf(d.company), amt:m.amt }).total,
+        company:kk ? d.company || '' : '', co:d.company || '', kk:kk, kDate:kk ? m.kDate || '' : '', y:y, yDate:y ? m.yDate || '' : '',
+        gf:regJoin(egp.map(function(e){ return e.gf; }), true), gfIn:regJoin(egp.map(function(e){ return e.gfIn; }), true),
+        ry:regJoin(rys.map(function(n){ return k.r + '.' + memoSet.ry[n].rNo; })),
+        got:rys.length && sums.every(function(v){ return v != null; }) ? Math.round(sums.reduce(function(a, v){ return a + v; }, 0) * 100) / 100 : null,
+        st:sent ? 'ส่งการเงิน' : '', sent:sent ? crs.map(function(c){ return c.date || ''; }).sort().pop() : '',
+        names:lines.map(function(l){ return l.name; }).join(' ') });
+    });
+    out.sort(function(a, b){ return a.pDate < b.pDate ? -1 : a.pDate > b.pDate ? 1 : a.p.slice(0, 2) !== b.p.slice(0, 2) ? (a.p < b.p ? -1 : 1) : shNoCmp(a.p.slice(3), b.p.slice(3)) || 0; });
+    var seen = {}; out.forEach(function(x){ seen[x.p] = (seen[x.p] || 0) + 1; }); out.forEach(function(x){ x.dup = seen[x.p] > 1; });
+    return out;
+  }
+  function regShown(all){
+    var q = findNorm(regState.q).trim();
+    return all.filter(function(x){
+      return (!regState.from || x.pDate >= regState.from) && (!regState.to || x.pDate <= regState.to) &&
+        (regState.stage === 'all' || (regState.stage === 'y' ? !!x.y : x.gf != null)) &&
+        (!q || findNorm([x.p, x.kk, x.y, x.ry || '', x.gf || '', x.gfIn || '', x.co, companyHint(x.co), x.names].join(' ')).indexOf(q) >= 0);
+    });
+  }
+  /* แถวที่จะส่งออก: ติ๊กไว้ = เฉพาะที่ติ๊ก (แม้ตัวกรองซ่อนอยู่) · ไม่ติ๊ก = ทุกแถวที่แสดง */
+  function regPicked(all){ var t = all.filter(function(x){ return regState.sel[x.key]; }); return t.length ? t : regShown(all); }
+  function regRender(){
+    var box = document.getElementById('reg-list'); if(!box) return;
+    if(regState.from === null) regState.from = (memoFY(todayIso()) - 544) + '-10-01';
+    [['reg-from', regState.from], ['reg-to', regState.to]].forEach(function(f){ var el = document.getElementById(f[0]); if(el !== document.activeElement) el.value = f[1]; });
+    var all = regRows(), hit = regShown(all), br = function(v){ return esc(v == null ? '' : v).replace(/\n/g, '<br>'); };
+    Object.keys(regState.sel).forEach(function(key){ if(!all.some(function(x){ return x.key === key; })) delete regState.sel[key]; });
+    var top = box.scrollTop;
+    box.innerHTML = '<table style="min-width:1250px"><thead><tr><th>ติ๊ก</th><th>ภย. / ภว.<br><small>F · G</small></th><th>รายการ<br><small>H</small></th><th class="mono">วงเงิน<br><small>J · R · AI</small></th><th>บริษัท<br><small>S</small></th><th>ขย. / ขว.<br><small>T · U</small></th><th>ย. / ยว.<br><small>V · W</small></th><th>เลข GF<br><small>X · AG</small></th><th>รย. / รยว.<br><small>Y</small></th><th>ตรวจรับ GF<br><small>Z</small></th><th class="mono">ยอดรับ<br><small>AA</small></th><th>สถานะ<br><small>AB · AC</small></th></tr></thead><tbody>' +
+      (hit.slice(0, REG_MAX).map(function(x){
+        var dt = function(iso){ return iso ? '<br><small>' + esc(isoShortTh(iso)) + '</small>' : ''; };
+        return '<tr><td><input type="checkbox" data-regs="' + esc(x.key) + '"' + (regState.sel[x.key] ? ' checked' : '') + ' aria-label="ติ๊ก ' + esc(x.p) + '"></td>' +
+          '<td style="white-space:nowrap"><b>' + esc(x.p) + '</b>' + dt(x.pDate) + (x.dup ? '<br><b class="pt-up">เลขซ้ำกับอีกใบ</b>' : '') + '</td><td>' + esc(x.what) + '</td><td class="mono">' + fmt2(x.total) + '</td><td>' + esc(x.company) + '</td>' +
+          '<td style="white-space:nowrap">' + esc(x.kk) + dt(x.kDate) + '</td><td style="white-space:nowrap">' + esc(x.y) + dt(x.yDate) + '</td><td class="egp-n">' + br(x.gf) + '</td><td style="white-space:nowrap">' + br(x.ry) + '</td><td class="egp-n">' + br(x.gfIn) + '</td>' +
+          '<td class="mono">' + (x.got == null ? '' : fmt2(x.got)) + '</td><td style="white-space:nowrap">' + esc(x.st) + dt(x.sent) + '</td></tr>';
+      }).join('') || '<tr><td colspan="12" class="table-note" style="padding:10px">' + (all.length ? 'ไม่มีใบตามตัวกรองนี้' : 'ยังไม่มี ภย. / ภว. ที่ออกจากโปรแกรม') + '</td></tr>') + '</tbody></table>';
+    box.scrollTop = top;
+    regButtons(all, hit);
+  }
+  function regButtons(all, hit){
+    var n = all.filter(function(x){ return regState.sel[x.key]; }).length, b = document.getElementById('reg-export'), rows = regPicked(all);
+    b.disabled = regState.busy || !rows.length;
+    b.textContent = 'ส่งออก Excel (' + (n ? n + ' แถวที่ติ๊ก' : 'ทั้งหมดที่แสดง ' + rows.length + ' แถว') + ')';
+    document.getElementById('reg-clear').hidden = !n;
+    document.getElementById('reg-note').innerHTML = 'แสดง ' + Math.min(hit.length, REG_MAX) + ' จาก ' + all.length + ' ใบ' + (hit.length > REG_MAX ? ' · ไฟล์มีครบทั้ง ' + hit.length + ' แถว' : '') +
+      (rows.some(function(x){ return x.dup; }) ? ' · <b class="pt-up">มีเลข ภย. / ภว. ซ้ำกันในแถวที่จะส่งออก ตรวจก่อนวาง</b>' : '') + (regState.msg ? '<br>' + esc(regState.msg) : '');
+  }
+  function regBuild(rows){
+    return loadExcelJS().then(function(ExcelJS){
+      var wb = new ExcelJS.Workbook(), ws, THIN = { style:'thin' }, BOX = { top:THIN, left:THIN, bottom:THIN, right:THIN };
+      wb.creator = CREDIT.author; wb.company = CREDIT.org; wb.description = CREDIT.notice; wb.title = 'ทะเบียนคุมใช้จ่าย';
+      ws = wb.addWorksheet('ทะเบียนคุมใช้จ่าย', { views:[{ state:'frozen', xSplit:6, ySplit:2 }], pageSetup:{ paperSize:9, orientation:'landscape', fitToPage:true, fitToWidth:1, fitToHeight:0 } });
+      ws.columns = REG_W.map(function(w){ return { width:w }; });
+      function put(addr, v, fmt, o){
+        var c = ws.getCell(addr); o = o || {};
+        if(v !== null && v !== '' && v !== undefined) c.value = v;
+        c.font = { name:'Angsana New', size:16, bold:!!o.b };
+        c.alignment = { horizontal:o.h || 'center', vertical:'middle', wrapText:true };
+        if(fmt && typeof v === 'number') c.numFmt = fmt;
+        return c;
+      }
+      Object.keys(REG_BAND).forEach(function(c){ put(c + '1', REG_BAND[c], null, { b:1 }).alignment = { horizontal:'center', vertical:'middle' }; });
+      REG_HEAD.forEach(function(t, i){
+        if(!t) return; var c = put(regCol(i) + '2', t, null, { b:1 }); c.border = BOX;
+        c.fill = { type:'pattern', pattern:'solid', fgColor:{ argb:REG_EMPTY.indexOf(regCol(i)) >= 0 ? 'FFD9D9D9' : 'FFCCECFF' } };
+      });
+      rows.forEach(function(x, i){
+        var n = i + 3, non = x.k === MEMO_KIND.non, w = x.kk ? x.total : null, yt = x.y ? x.total : null;
+        var v = { B:'ค่าวัสดุ', C:non ? 'วัสดุเวชภัณฑ์ไม่ใช่ยา' : 'วัสดุเวชภัณฑ์ เภสัช', D:'แพทย์', E:'เภสัช', F:x.p, G:regDate(x.pDate), H:x.what, J:x.total,
+          R:w, S:x.company, T:x.kk, U:regDate(x.kDate), V:x.y, W:regDate(x.yDate), X:x.gf, Y:x.ry, Z:x.gfIn, AA:x.got, AB:x.st, AC:regDate(x.sent),
+          AF:x.y, AG:x.gf, AH:regDate(x.yDate), AI:yt, AJ:x.st, AK:regDate(x.sent) };
+        REG_HEAD.forEach(function(t, j){
+          if(!t) return; var c = regCol(j);
+          put(c + n, v[c], /^(G|U|W|AC|AH|AK)$/.test(c) ? REG_DATE : /^(J|R|AA|AI)$/.test(c) ? REG_MONEY : /^(X|Z|AG)$/.test(c) ? '0' : null, { h:c === 'H' || c === 'S' ? 'left' : 'center' }).border = BOX;
+        });
+      });
+      return wb.xlsx.writeBuffer();
+    }).then(function(buf){ return new Blob([buf], { type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }); });
+  }
+  function regExport(){
+    var rows = regPicked(regRows()); if(!rows.length || regState.busy) return;
+    var t = todayIso().split('-'), name = 'ทะเบียนคุมใช้จ่าย เภสัช ' + Number(t[2]) + '.' + Number(t[1]) + '.' + ((Number(t[0]) + 543) % 100) + ' (' + rows.length + ' แถว).xlsx';
+    regState.busy = true; regState.msg = 'กำลังสร้างไฟล์…'; regRender();
+    regBuild(rows).then(function(blob){ saveBlob(blob, name); regState.msg = 'ส่งออกแล้ว: ' + name; }, function(err){ regState.msg = 'สร้างไฟล์ไม่สำเร็จ: ' + (err && err.message ? err.message : err); })
+      .then(function(){ regState.busy = false; regRender(); });
+  }
+  (function wireReg(){
+    function on(id, ev, f){ document.getElementById(id).addEventListener(ev, f); }
+    on('reg-from', 'change', function(e){ regState.from = e.target.value; regState.msg = ''; regRender(); });
+    on('reg-to', 'change', function(e){ regState.to = e.target.value; regState.msg = ''; regRender(); });
+    on('reg-stage', 'change', function(e){ regState.stage = e.target.value; regState.msg = ''; regRender(); });
+    on('reg-q', 'input', function(e){ clearTimeout(regTimer); var v = e.target.value; regTimer = setTimeout(function(){ regState.q = v; regState.msg = ''; regRender(); }, 150); });
+    on('reg-list', 'change', function(e){
+      var key = e.target.getAttribute('data-regs'); if(key == null) return;
+      if(e.target.checked) regState.sel[key] = true; else delete regState.sel[key];
+      regState.msg = ''; var all = regRows(); regButtons(all, regShown(all));
+    });
+    on('reg-clear', 'click', function(){ regState.sel = {}; regState.msg = ''; regRender(); });
+    on('reg-export', 'click', regExport);
+  })();
   var quoteCombos = [searchableSelect('quote-company', companyHint), searchableSelect('quote-mfr'), searchableSelect('quote-hist', quoteHistHint)];
   document.getElementById('quote-hist').parentNode.classList.add('combo-wide');
   document.getElementById('quote-hist').parentNode.querySelector('input').placeholder = 'พิมพ์ W… / ภย.… / ขย.… / บริษัท / ชื่อยา';
@@ -7586,6 +7758,7 @@
       ry:         { page:'ry' },
       cr:         { page:'ry', act:function(){ goTo($('cr-panel')); } },
       egp:        { page:'egp', act:function(){ focusQuiet($('egp-q')); } },
+      reg:        { page:'reg' },
       rate:{ page:'rate' }, item:{ page:'item' }, rep:{ page:'rep' }, kpi:{ page:'kpi' }, top10:{ page:'top10' }, edned:{ page:'edned' },
       value:{ page:'value' }, gpu:{ page:'gpu' }, plantop:{ page:'plantop' }, po:{ page:'po' }, disp:{ page:'disp' },
       'import':   { page:'data', act:function(){ focusQuiet($('dropzone')); flash($('dropzone')); } },
@@ -7613,6 +7786,7 @@
       }
       if(page === 'quote' || page === 'memo') histTo(page === 'memo');
       if(page === 'find') findRender();
+      if(page === 'reg'){ regRender(); if(shOn() && Date.now() - SH.pulledAt > 60000) shSync(); }
       if(page === 'egp'){ egpRender(); if(shOn() && Date.now() - SH.pulledAt > 60000) shSync(); }   /* เลขที่เครื่องอื่นลงไว้ (#71) */
       if(page !== cur && window.scrollTo) window.scrollTo(0, 0);
       cur = page;
