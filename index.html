@@ -744,7 +744,7 @@
       <label class="q-field">ใบที่ส่งออกแล้ว <select class="search field-select" id="quote-hist" aria-label="ใบที่ส่งออกแล้ว"></select></label>
       <button type="button" class="btn-ghost" id="quote-reopen">เปิดมาแก้ไข (ใช้เลขเดิม)</button>
       <button type="button" class="btn-ghost" id="quote-delete">ลบใบนี้</button>
-      <button type="button" class="btn-ghost" id="quote-clear-memo" hidden title="ล้างรายการที่ติ๊กไว้ในหน้าใบเสนอราคา W / WM / WC ก่อนทำใบถัดไป (เลขที่ใบและวันที่คงไว้)">ล้างที่เลือก</button>
+      <button type="button" class="btn-ghost" id="quote-clear-memo" hidden title="ล้างช่องใบที่ส่งออกแล้ว ปิดบันทึกที่เปิดอยู่ และล้างรายการที่ติ๊กไว้ในหน้าใบเสนอราคา W / WM / WC ก่อนทำใบถัดไป (ค่าที่แก้ในบันทึกเก็บไว้กับใบเสนอราคาแล้ว ไม่หาย)">ล้างที่เลือก</button>
       <button type="button" class="btn-ghost" id="quote-cancel-edit" hidden>ยกเลิกการแก้ไข</button>
       <button type="button" class="btn-solid" id="quote-memo">ออกบันทึก ภย. / ขย. / ย. (Word)</button>
       <button type="button" class="btn-solid" id="quote-ry">ออกบันทึกตรวจรับ รย. / รยว. (Word)</button>
@@ -928,7 +928,7 @@
 
   /* VERSION: รุ่นที่ขึ้นหน้าจริง แสดงใต้ชื่อโปรแกรมและท้ายหน้า
      แก้ทุกครั้งที่ติด tag ออกรุ่นใหม่บน master (เช่น v2.0.1) ให้ตรงกับ tag */
-  var APP_VERSION = { tag:'v3.2', date:'23 ธ.ค. 2569' };
+  var APP_VERSION = { tag:'v3.2.1', date:'24 ธ.ค. 2569' };
 
   /* CREDIT: ห้ามลบหรือแก้ไข */
   var CREDIT = {
@@ -3092,6 +3092,7 @@
         : reused.length ? 'ส่งออกใบเลขเก่า ' + reused.join(', ') + ' แล้ว (' + (g.reusedOld ? 'ทับใบเดิม' : 'เลขว่าง') + ')'
         : 'ส่งออกแล้ว ' + g.sheets.length + ' ใบ (' + ranges.join(', ') + ')') +
         ' ไฟล์ ' + name + ' · เลขที่ใบถัดไป ' + QUOTE_SERIES.map(function(s){ return SERIES_LABEL[s] + ' ' + quoteState.nos[s]; }).join(' / ');
+      document.getElementById('quote-hist').selectedIndex = 0;   /* ช่องที่ล้างไว้ (#75): ใบที่เพิ่งส่งออกขึ้นให้เลือกเหมือนเดิม */
       renderQuote();
     }).catch(function(err){
       if(err && err.shared){
@@ -4915,7 +4916,7 @@
       else if(/^exp-/.test(act)) memoExport(act.slice(4));
     });
     document.getElementById('quote-memo').addEventListener('click', function(){
-      var no = document.getElementById('quote-hist').value;
+      var no = quoteHistPicked();
       if(no) memoOpen(no);
     });
   })();
@@ -5844,7 +5845,10 @@
     });
     if(gaps.length) histOpts = histOpts.concat([[COMBO_HEAD, 'เลขว่าง ' + gaps.length + ' เลข (ยังไม่มีใบ · เลือกแล้วกด เปิดมาแก้ไข เพื่อออกใบเลขนั้น)']],
       gaps.map(function(no){ return [QUOTE_GAP + no, no + ' · เลขว่าง ยังไม่มีใบ']; }));
+    /* ช่องที่ล้างไว้ (ปุ่ม ล้างที่เลือก ในหน้า ภย. · #75) ว่างต่อไปแม้หน้าวาดใหม่ / ดึงข้อมูลกลาง จนกว่าจะเลือกใบหรือส่งออกใบใหม่ */
+    var histSel = document.getElementById('quote-hist'), blank = !ed && histOpts.length && histSel.options.length && histSel.selectedIndex < 0;
     fillSelect('quote-hist', histOpts.length ? histOpts : [['', 'ยังไม่มีใบที่ส่งออก']], ed ? (ed.gap ? QUOTE_GAP + ed.no : ed.key || ed.no) : keep ? document.getElementById('quote-hist').value : '');
+    if(blank) histSel.selectedIndex = -1;
     quoteHistIdx = null; quoteCombos.forEach(function(c){ c.sync(); });
     document.getElementById('quote-reopen').disabled = !histOpts.length;
     document.getElementById('quote-delete').disabled = !docs.length;
@@ -6193,6 +6197,12 @@
   document.getElementById('quote-hist').parentNode.classList.add('combo-wide');
   document.getElementById('quote-hist').parentNode.querySelector('input').placeholder = 'พิมพ์ W… / ภย.… / ขย.… / บริษัท / ชื่อยา';
   /* ล้างทั้งหน้าให้เริ่มใบใหม่ได้ทันที (พี่โอม 5 พ.ย. 69): รายการที่เลือก จำนวน / ราคาที่แก้ ตัวกรอง และคำค้น · เลขที่ใบและวันที่คงไว้ */
+  /* ใบที่เลือกในช่อง "ใบที่ส่งออกแล้ว" · ช่องว่างอยู่ (ล้างไว้ #75) = พาไปที่ช่องให้เลือกก่อน */
+  function quoteHistPicked(){
+    var sel = document.getElementById('quote-hist');
+    if(!sel.value && sel.selectedIndex < 0) sel.parentNode.querySelector('input').focus();
+    return sel.value;
+  }
   function quoteReset(){
     clearTimeout(quoteTimer);
     quoteState.sel = {}; quoteTick = 0; quoteState.edits = {}; quoteState.note = ''; quoteState.search = ''; quoteState.onlyOut = false;
@@ -6248,14 +6258,18 @@
   QUOTE_SERIES.forEach(function(s){
     document.getElementById('quote-no-' + s).addEventListener('input', function(e){ quoteState.nos[s] = e.target.value.trim().toUpperCase(); quoteSummary(''); });
   });
-  document.getElementById('quote-reopen').addEventListener('click', function(){ var v = document.getElementById('quote-hist').value; if(v) reopenQuote(v); });
+  document.getElementById('quote-reopen').addEventListener('click', function(){ var v = quoteHistPicked(); if(v) reopenQuote(v); });
   document.getElementById('quote-cancel-edit').addEventListener('click', quoteReset);
-  document.getElementById('quote-delete').addEventListener('click', function(){ var v = document.getElementById('quote-hist').value; if(v) deleteQuote(v); });
+  document.getElementById('quote-delete').addEventListener('click', function(){ var v = quoteHistPicked(); if(v) deleteQuote(v); });
   document.getElementById('quote-date').addEventListener('change', function(e){ quoteState.date = e.target.value; });
   document.getElementById('quote-clear').addEventListener('click', quoteReset);
-  /* ปุ่มเดียวกันในหน้า ภย. / ขย. / ย. (พี่โอม 11 ธ.ค. 69: ทำ ขย. / ย. เสร็จแล้วไม่ต้องกลับไปหน้า W เพื่อล้าง) · ขึ้น "ล้างแล้ว" ครู่หนึ่ง เพราะรายการที่ล้างอยู่อีกหน้า */
+  /* ปุ่มเดียวกันในหน้า ภย. / ขย. / ย. (พี่โอม 11 ธ.ค. 69: ทำ ขย. / ย. เสร็จแล้วไม่ต้องกลับไปหน้า W เพื่อล้าง) · ขึ้น "ล้างแล้ว" ครู่หนึ่ง เพราะรายการที่ล้างอยู่อีกหน้า
+     ล้างช่อง "ใบที่ส่งออกแล้ว" และปิดบันทึกที่เปิดอยู่ด้วย (พี่โอม 24 ธ.ค. 69 · ข้อ 94 · #75) ค่าที่แก้ในบันทึกเก็บกับใบเสนอราคาแล้ว (memoKeep) */
   document.getElementById('quote-clear-memo').addEventListener('click', function(e){
-    var b = e.currentTarget; quoteReset();
+    var b = e.currentTarget;
+    memoState.no = ''; renderMemo();
+    quoteReset();
+    document.getElementById('quote-hist').selectedIndex = -1; quoteCombos.forEach(function(c){ c.sync(); });
     b.textContent = 'ล้างแล้ว ✓'; clearTimeout(b._t); b._t = setTimeout(function(){ b.textContent = 'ล้างที่เลือก'; }, 1500);
   });
   document.getElementById('quote-export').addEventListener('click', exportQuotes);
@@ -7626,7 +7640,7 @@
     if(tog) tog.addEventListener('click', function(){ navShow(!nav.classList.contains('open')); });
     document.addEventListener('keydown', function(e){ if(e.key === 'Escape' && nav.classList.contains('open')){ navShow(false); if(tog) tog.focus(); } });
     /* ปุ่มเดิมในหน้า: เปิดมาแก้ไข · ออกบันทึก · ออก รย. (ปุ่มทำใบเสนอราคาเรียก navGo เอง) */
-    $('quote-reopen').addEventListener('click', function(){ if(cur !== 'quote') go('quote-W', true); });
+    $('quote-reopen').addEventListener('click', function(){ if(cur !== 'quote' && $('quote-hist').value) go('quote-W', true); });
     $('quote-memo').addEventListener('click', function(){ if(memoState.d && !$('memo-box').hidden) go('memo-p'); });
     $('quote-ry').addEventListener('click', function(){ if(!ryBusy) go('ry'); });
     /* ลากไฟล์มาวางนอกช่องนำเข้า (ช่องอยู่หน้าข้อมูล): ไม่ให้เบราว์เซอร์เปิดไฟล์เอง ไปหน้าข้อมูลแล้วนำเข้าเหมือนวางในช่อง */

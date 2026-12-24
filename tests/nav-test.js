@@ -81,6 +81,30 @@ const ok = (c, m) => { console.log((c ? '  ✓ ' : '  ✗ ') + m); if(c) passes+
   I.get('quoteState').sel = { X2:1 };
   $('quote-clear-memo').click();
   ok(!Object.keys(I.get('quoteState').sel).length, '"ล้างที่เลือก" on the memo page clears the ticked quote items');
+
+  /* #75 (his answer 24 Dec 2026, question 94): the button also clears the picked quote and the open memo on this page;
+     what was typed in the memo stays with its quote, and a refresh (shared-store sync) must not pick a quote again */
+  const two = () => [['W003-70', 'X3'], ['W002-70', 'X2']].map(x => ({ no:x[0], series:'W', company:'บริษัท ทดสอบ จำกัด', date:'2026-12-01', lines:[{ id:x[1], name:'DRUG ' + x[1], qty:1, price:10 }] }));
+  I.set('quoteHist', { slot:'_quotes', next:{}, docs:two() });
+  I.get('quoteHistFill')();
+  const pick = $('quote-hist'), pickIn = pick.parentNode.querySelector('input');
+  pick.value = 'W002-70'; $('quote-memo').click();
+  const pNo = $('memo-box').querySelector('[data-f="pNo"]'); pNo.value = '0999'; pNo.dispatchEvent(new w.Event('input', { bubbles:true }));
+  ok(!$('memo-box').hidden, 'memo of W002-70 open before clearing');
+  pickIn.dispatchEvent(new w.Event('blur'));   /* a real mouse click closes the open list first; .click() does not (checked in real Chrome 24 Dec 2026) */
+  $('quote-clear-memo').click();
+  ok($('memo-box').hidden, 'clear closes the open memo');
+  ok(pick.value === '' && pickIn.value === '', 'clear empties "ใบที่ส่งออกแล้ว"');
+  I.get('renderQuote')(); I.get('quoteHistFill')(true); I.get('quoteState').open = true; I.get('renderQuote')();
+  ok(pick.value === '' && pickIn.value === '', 'still empty after the page refreshes itself');
+  $('quote-memo').click();
+  ok($('memo-box').hidden && d.activeElement === pickIn, '"ออกบันทึก" with nothing picked goes to the picker');
+  pickIn.blur(); $('quote-reopen').click();
+  ok(onIds().join() === 'memo-pick' && !I.get('quoteState').editing, '"เปิดมาแก้ไข" with nothing picked stays on the page');
+  pickIn.blur(); pick.value = 'W002-70'; $('quote-memo').click();
+  ok(!$('memo-box').hidden && $('memo-box').querySelector('[data-f="pNo"]').value === '0999', 'the cleared memo opens again with what was typed');
+  I.get('quoteState').open = false; $('quote-clear-memo').click();
+
   click('quote-W');
   ok($('quote-clear-memo').hidden, 'memo-page clear button hidden on the quote page (it has its own)');
 
