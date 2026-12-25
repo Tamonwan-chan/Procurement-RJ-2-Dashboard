@@ -5943,7 +5943,7 @@
   var EGP_F = [['proj', 'เลขที่โครงการ', 'ตัวเลข 11 หลัก'], ['contract', 'เลขคุมสัญญา', 'ตัวเลข 12 หลัก'], ['deliver', 'เลขคุมส่งมอบ', 'เช่น 6912D…'],
     ['insp', 'เลขคุมตรวจรับ', 'เช่น 6912A…'], ['pay', 'เลขคุมเบิกจ่ายเงิน', 'เช่น 6912F…'], ['gf', 'เลข GF', '41… 10 หลัก'], ['gfIn', 'เลขตรวจรับ GF', '61… 10 หลัก']];
   var EGP_D = [['d14', 'e-GP ขั้นที่ 1–4'], ['d58', 'e-GP ขั้นที่ 5–8'], ['dGf', 'GFMIS']];
-  var EGP_SAME = ['proj', 'contract'];   /* ซอยบิล: งวดต่อไปของ ขย. เดียวกันใช้เลขที่โครงการ (e-GP ใบสั่งซื้อใหญ่) และเลขคุมสัญญาเดิม · เลข GF เป็นใบสั่งซื้อย่อยคนละเลขทุกงวด (พี่โอม 23 ธ.ค. 69 · ข้อ 89 · ข้อ 2.80) */
+  var EGP_SAME = ['proj', 'contract', 'gf'];   /* ซอยบิล: เลขที่โครงการ เลขคุมสัญญา เลข GF ใช้เลขเดิมทุกงวดของ ขย. เดียวกัน · อีก 4 เลขเปลี่ยนทุกครั้ง (พี่โอม 24 ธ.ค. 69 · ข้อ 98 · ข้อ 2.85 · แทนคำตอบข้อ 89 ที่ว่า GF คนละเลข) */
   var EGP_MIN = 5000, EGP_MAX = 200, egpState = { mode:'r', q:'', only:false, cur:null, kcur:null, sel:{} }, egpTimer = null, egpKTimer = null;
   /* ขั้นที่ 1–4 (พี่โอม 23 ธ.ค. 69 · ข้อ 2.82): เลขที่โครงการได้หลังออก ขย. / ย. ก่อนตรวจรับ จึงลงกับใบ ขย. / ย. = doc.egp ของใบเสนอราคา
      (นอก doc.memo: หน้าออกบันทึกเขียน memo ทับทั้งก้อน · ขึ้นข้อมูลกลางพร้อมใบ) · รย. / รยว. ที่อ้าง ขย. / ย. เดียวกัน (ทุกงวดของซอยบิล ข้อ 2.80)
@@ -6084,14 +6084,19 @@
     var n = Object.keys(egpState.sel).length, b = document.getElementById('egp-print-sel');
     b.disabled = !n; b.textContent = 'พิมพ์กรอบเลขที่ติ๊ก' + (n ? ' (' + n + ' ใบ)' : '');
   }
-  /* ใบก่อนของ ขย. เดียวกัน (ซอยบิล) ที่ลงเลขที่โครงการ / คุมสัญญาแล้ว */
+  /* เลขที่ใบอื่นมีแต่ใบนี้ยังว่าง (เฉพาะเลขที่ใช้ซ้ำทุกงวด) */
+  function egpFill(no, from){
+    var cur = egpOf(no), src = egpOf(from);
+    return EGP_SAME.filter(function(f){ return !String(cur[f] || '').trim() && String(src[f] || '').trim(); });
+  }
+  /* ใบอื่นของ ขย. เดียวกัน (ซอยบิล) ที่เติมเลขให้ใบนี้ได้มากที่สุด · เท่ากันใช้ใบใหม่สุด */
   function egpSibling(no){
     var r = memoSet.ry[no], kn = String(r.kNo || '').trim(); if(!kn) return null;
-    var k = ryKind(r).k, best = null;
+    var k = ryKind(r).k, best = null, most = 0;
     egpRecs().forEach(function(x){
       if(x.no === no || ryKind(x.r).k !== k || String(x.r.kNo || '').trim() !== kn) return;
-      var e = egpOf(x.no); if(!EGP_SAME.some(function(f){ return String(e[f] || '').trim(); })) return;
-      if(!best) best = x;
+      var n = egpFill(no, x.no).length;
+      if(n > most){ best = x; most = n; }
     });
     return best;
   }
@@ -6101,13 +6106,13 @@
     var r = egpState.cur && memoSet && memoSet.ry && memoSet.ry[egpState.cur];
     if(!r || !r.done){ egpState.cur = null; box.innerHTML = ''; return; }
     var row = crRow(egpState.cur), e = egpOf(egpState.cur), st = egpStatus(r, row, e), sib = egpSibling(egpState.cur), fk = egpFromK(egpState.cur);
-    var gap = sib && EGP_SAME.some(function(f){ return !String(e[f] || '').trim() && String(egpOf(sib.no)[f] || '').trim(); });
+    var gap = sib ? EGP_F.filter(function(f){ return egpFill(egpState.cur, sib.no).indexOf(f[0]) >= 0; }).map(function(f){ return f[1]; }).join(' / ') : '';
     box.innerHTML = '<div class="memo-step">ลงเลข ' + esc(row.ry) + (row.memo ? ' · ' + esc(row.memo) : '') + ' · ' + esc(row.company) + (row.total == null ? '' : ' · ฿' + fmt2(row.total)) + '</div>' +
       (row.items ? '<div class="table-note" style="margin:0 0 4px">' + esc(row.items) + '</div>' : '') +
       (row.total != null && row.total < EGP_MIN ? '<label class="check"><input type="checkbox" data-egneed' + (e.need ? ' checked' : '') + '> ยอดต่ำกว่า 5,000 แต่ใบนี้มีเลข e-GP / GF (ต้องลงเลข)</label>' : '') +
       (fk ? '<div class="table-note" style="margin:0 0 4px">เลขที่โครงการ' + (String(fk.egp.d14 || '').trim() ? ' และวันที่ขั้น 1–4' : '') + ' มาจาก ' +
         esc(egpKKind(fk).k + '.' + egpKNo(fk)) + ' (ลงไว้ในขั้นที่ 1) · แก้ที่ขั้นที่ 1 ได้ทุกงวดพร้อมกัน · พิมพ์ทับในช่องนี้ = ใช้กับใบนี้ใบเดียว</div>' : '') +
-      (gap ? '<div class="table-tools"><button type="button" class="btn-ghost" data-egcopy="' + esc(sib.no) + '">ใช้เลขที่โครงการ / เลขคุมสัญญา จาก ' + esc(sib.row.ry) + ' (งวดก่อนของ ' + esc(row.memo) + ')</button></div>' : '') +
+      (gap ? '<div class="table-tools"><button type="button" class="btn-ghost" data-egcopy="' + esc(sib.no) + '">ใช้' + esc(gap) + ' จาก ' + esc(sib.row.ry) + ' (งวดอื่นของ ' + esc(row.memo) + ')</button></div>' : '') +
       '<div class="egp-grid">' + EGP_F.map(function(f){
         return '<label class="q-field">' + esc(f[1]) + ' <input class="q-in" data-eg="' + f[0] + '" value="' + esc(e[f[0]] || '') + '" placeholder="' + esc(f[2]) + '" autocomplete="off" spellcheck="false"></label>';
       }).join('') + '</div>' +
@@ -6210,8 +6215,8 @@
     ed.addEventListener('click', function(e){
       var c = e.target.closest('[data-egcopy]'), p = e.target.closest('[data-egprint]');
       if(c && egpState.cur){
-        var src = egpOf(c.getAttribute('data-egcopy')), cur = egpOf(egpState.cur), v = {};
-        EGP_SAME.forEach(function(f){ if(!String(cur[f] || '').trim() && src[f]) v[f] = src[f]; });
+        var src = egpOf(c.getAttribute('data-egcopy')), v = {};
+        egpFill(egpState.cur, c.getAttribute('data-egcopy')).forEach(function(f){ v[f] = src[f]; });
         egpSave(egpState.cur, v); egpEditRender();
       }
       if(p) egpPrint([p.getAttribute('data-egprint')]);

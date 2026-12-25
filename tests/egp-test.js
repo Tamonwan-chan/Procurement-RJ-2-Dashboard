@@ -53,15 +53,26 @@ const ok = (c, m) => { console.log((c ? '  ✓ ' : '  ✗ ') + m); if(c) passes+
   ok(I.get('memoSet').ry.P1.egp.gfIn === '6100000001' && /ครบ/.test(rowOf('P1').textContent), 'all 7 → "ครบ"');
   ok(!paste(f('pay'), '6912F100000009'), 'a single number pastes normally');
 
-  /* installment: P2 has the same ขย. → copy project / contract only; GF is a new sub-PO each delivery (his answer 23 Dec 69, Q&A 2.80) */
+  /* installment: P2 has the same ขย. → project, contract and GF stay the same, the other four change every time (his answer 24 Dec 69, Q&A 2.85) */
   $('egp-list').querySelector('[data-egp="P2"]').click();
   const cp = $('egp-edit').querySelector('[data-egcopy]');
   ok(!!cp && cp.getAttribute('data-egcopy') === 'P1', 'second installment offers the numbers of the first (same ขย.)');
+  ok(/เลขที่โครงการ \/ เลขคุมสัญญา \/ เลข GF จาก/.test(cp.textContent) && !/ส่งมอบ|เบิกจ่าย|เลขตรวจรับ GF/.test(cp.textContent), 'copy button names the numbers it fills');
   cp.click();
   const e2 = I.get('memoSet').ry.P2.egp;
-  ok(e2.proj === '69110000001' && e2.contract === '691200000001' && !e2.gf && !e2.deliver && !e2.insp && !e2.pay && !e2.gfIn, 'copies only project / contract (GF stays empty)');
-  ok(!/เลข GF/.test(cp.textContent), 'copy button does not mention GF');
+  ok(e2.proj === '69110000001' && e2.contract === '691200000001' && e2.gf === '4100000001', 'copies project / contract / GF');
+  ok(!e2.deliver && !e2.insp && !e2.pay && !e2.gfIn, 'delivery, inspection, payment and GF receipt numbers stay empty');
   ok(!$('egp-edit').querySelector('[data-egcopy]'), 'copy button gone once filled');
+  /* third installment newer than one with only a project number: the fuller installment is offered, a number already typed is kept */
+  const ry3 = I.get('memoSet').ry;
+  ry3.P6 = rec('P6', '0105/2569', '0040/2570', '2026-12-20', 12000); ry3.P6.egp = { gf:'4100000099' };
+  ry3.P7 = rec('P7', '0106/2569', '0040/2570', '2026-12-19', 12000); ry3.P7.egp = { proj:'69110000001' };
+  I.get('egpListRender')(); $('egp-list').querySelector('[data-egp="P6"]').click();
+  const cp6 = $('egp-edit').querySelector('[data-egcopy]');
+  ok(!!cp6 && cp6.getAttribute('data-egcopy') === 'P2' && !/เลข GF/.test(cp6.textContent), 'skips an installment with fewer numbers, names only the empty ones');
+  cp6.click();
+  ok(ry3.P6.egp.gf === '4100000099' && ry3.P6.egp.contract === '691200000001', 'a number already typed is not overwritten');
+  delete ry3.P6; delete ry3.P7; I.get('egpListRender')();
 
   /* under 5,000 can still be marked as needing numbers */
   $('egp-list').querySelector('[data-egp="P3"]').click();
@@ -75,7 +86,7 @@ const ok = (c, m) => { console.log((c ? '  ✓ ' : '  ✗ ') + m); if(c) passes+
   ok(listNos() === 'P4,P3,P2', 'unfinished only: ' + listNos());
   only.checked = false; fire(only, 'change');
   const q = $('egp-q'); q.value = '4100000001'; fire(q, 'input');
-  ok(listNos() === 'P1', 'search by GF number (GF is per installment, so only P1 has it): ' + listNos());
+  ok(listNos() === 'P2,P1', 'search by GF number (same GF number on every installment: P1 and P2): ' + listNos());
   q.value = 'ขย.0040'; fire(q, 'input');
   ok(listNos() === 'P2,P1', 'search by ขย. number');
   q.value = ''; fire(q, 'input');
