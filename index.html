@@ -410,12 +410,36 @@
   .side .si.soon{ color:var(--ink-faint); font-style:italic; cursor:default; }
   .side .si.find-go{ padding:3px 8px; margin:2px 0 6px; border:1px solid var(--border); color:var(--ink); font-weight:600; }
   .side .si.find-go.on{ color:var(--accent-ink); }   /* กฎบนทับสีของเมนูที่เลือก ตัวหนังสือเลยเข้มบนพื้นเข้ม */
-  #find-table td{ vertical-align:top; white-space:normal; padding:7px 8px; }
-  #find-table td.mono{ white-space:nowrap; }
-  #find-panel thead th{ padding:9px 8px; }
-  #find-table td:nth-child(5){ min-width:180px; }
+  /* หน้าค้นหาเอกสาร (#82): ตัวหนังสือ 14 / 13px (ผู้ใช้อยากได้ตัวใหญ่) · ฟอนต์เดียวทุกช่อง เพราะ IBM Plex Mono ไม่มีอักษรไทย */
+  #find-panel .desc{ font-size:14px; margin-bottom:12px; }
+  #find-panel .table-tools{ margin-bottom:6px; }
+  #find-q{ flex:1 1 100%; width:100%; font-size:15px; padding:9px 12px; }
+  .find-eg{ margin:0 0 14px; font-size:13px; color:var(--ink-muted); }
+  .find-count{ margin:0 0 8px; font-size:14px; color:var(--ink); }
+  .find-count:empty{ display:none; }
+  #find-panel .table-scroll{ max-height:600px; }
+  #find-panel table{ font-size:14px; }
+  #find-panel small{ font-size:13px; font-weight:400; }
+  #find-panel thead th{ padding:9px 8px; vertical-align:top; }
+  #find-panel .mono{ font-family:inherit; }
+  #find-table td{ vertical-align:top; white-space:normal; padding:8px; }
+  #find-table td.mono, #find-table td:nth-child(2), #find-table td:nth-child(3), #find-table td:nth-child(4){ white-space:nowrap; }
+  #find-table td:nth-child(1){ min-width:150px; }
+  #find-table td:nth-child(5){ min-width:150px; overflow-wrap:anywhere; }
+  #find-table .find-none{ padding:14px 12px; color:var(--ink-muted); }
+  .find-none ul{ margin:6px 0 0; padding-left:20px; }
+  .f-nar{ display:none; }
+  body.on-find .rock-on{ position:static; display:block; margin:0 0 0 auto; }   /* ไอคอนอยู่ท้ายหน้า ไม่ลอยทับช่องวงเงิน */
+  /* จอแคบ: ภย. ไปอยู่เหนือ ขย. และราคาต่อหน่วยไปอยู่ใต้จำนวน ช่องวงเงินจึงไม่ถูกตัด */
+  @media (max-width:1300px){
+    #find-panel th:nth-child(2), #find-panel td:nth-child(2), #find-panel th:nth-child(7), #find-panel td:nth-child(7){ display:none; }
+    .f-nar{ display:inline; }
+    #find-table td[data-p]::before{ content:attr(data-p); display:block; }
+    #find-table td[data-price]::after{ content:"× " attr(data-price); display:block; color:var(--ink-faint); font-size:13px; }
+    #find-table td:nth-child(1), #find-table td:nth-child(5){ min-width:130px; }
+  }
   #find-table tr.find-doc td{ border-top:2px solid var(--border); }
-  #find-table .find-sub{ display:block; color:var(--ink-faint); font-size:12px; }
+  #find-table .find-sub{ display:block; color:var(--ink-faint); font-size:13px; }
   .si.soon::after{ content:" (รอทำ)"; font-size:12px; }
   .side button:focus-visible{ outline:2px solid var(--accent); outline-offset:1px; }
   .side-toggle{ display:none; position:fixed; left:12px; bottom:12px; z-index:40; font:inherit; font-size:14px; font-weight:600; padding:7px 14px; border-radius:20px;
@@ -760,15 +784,15 @@
 <section class="panel" id="find-panel" data-view="find">
   <header>
     <h2>ค้นหาเอกสาร</h2>
-    <span class="hint">ใบเสนอราคา W / WM / WC · ภย. / ภว. · ขย. / ขว. · ย. / ยว. · รย. / รยว.</span>
   </header>
-  <p class="desc">ดูว่าเอกสารเลขไหนเป็นยาอะไร บริษัท ผู้ผลิต จำนวน ราคา · ดูอย่างเดียว ไม่สร้างไฟล์ · มีเฉพาะใบที่ออกจากโปรแกรมหรือลากไฟล์ใบเสนอราคาเข้ามา · รย. ที่ ขย. ไม่มีใบเสนอราคาในโปรแกรม ขึ้นเป็นแถว "ไม่มีใบเสนอราคา" · พิมพ์หลายคำเว้นวรรค = ต้องตรงทุกคำ (เช่น <b>amlo berlin</b>)</p>
-  <div class="table-tools"><input class="search" id="find-q" type="search" style="flex:1 1 640px;max-width:100%" placeholder="พิมพ์ W097 / ภย.0020 / ขย.0054 / ย.0054 / รย.1392 / ชื่อยา / บริษัท / ผู้ผลิต / hospcode" aria-label="ค้นหาเอกสาร"></div>
-  <div class="table-scroll" style="max-height:600px">
-    <table><thead><tr><th>ใบเสนอราคา<br><small>วันที่ · บริษัท</small></th><th>ภย. / ภว.</th><th>ขย. / ย.<br><small>ขว. / ยว.</small></th><th>รย. / รยว.</th><th>รายการ<br><small>hospcode · ชื่อในบันทึก · งวด</small></th><th>ผู้ผลิต</th><th class="mono">จำนวน</th><th class="mono">ราคาต่อหน่วย<br><small>รวม VAT</small></th><th class="mono">วงเงิน (บาท)</th></tr></thead>
+  <p class="desc">ดูว่าเอกสารเลขไหนเป็นยาอะไร ของบริษัทไหน จำนวนและราคาเท่าไร</p>
+  <div class="table-tools"><input class="search" id="find-q" type="search" placeholder="เลขเอกสาร ชื่อยา บริษัท ผู้ผลิต หรือ hospcode" aria-label="ค้นหาเอกสาร" aria-describedby="find-eg"></div>
+  <p class="find-eg" id="find-eg">เช่น <b>W097</b>, <b>รย.1392</b> หรือหลายคำ <b>amlo berlin</b> (ต้องตรงทุกคำ)</p>
+  <div class="find-count" id="find-count" role="status"></div>
+  <div class="table-scroll">
+    <table><thead><tr><th>ใบเสนอราคา<br><small>วันที่ · บริษัท</small></th><th>ภย. / ภว.</th><th><span class="f-nar">ภย. / ภว.<br></span>ขย. / ย.<br><small>ขว. / ยว.</small></th><th>รย. / รยว.</th><th>รายการ<br><small>hospcode · ผู้ผลิต · งวด</small></th><th class="mono">จำนวน<span class="f-nar"><br><small>ราคาต่อหน่วย</small></span></th><th class="mono">ราคาต่อหน่วย<br><small>รวม VAT</small></th><th class="mono">วงเงิน (บาท)<span class="f-nar"><br><small>รวม VAT</small></span></th></tr></thead>
     <tbody id="find-table"></tbody></table>
   </div>
-  <div class="table-note" id="find-count"></div>
 </section>
 <!-- เลข e-GP / GFMIS (#71 · พี่โอม 25 พ.ย. / 4 ธ.ค. / 18 ธ.ค. 69 · Q&A 2.48, 2.62, 2.73): เจ้าหน้าที่ที่ลงระบบกรมบัญชีกลางลงเลขต่อจาก รย. แล้วพิมพ์กรอบเลขหลังใบ รย. -->
 <section class="panel" id="egp-panel" data-view="egp">
@@ -5907,6 +5931,8 @@
      จำนวน = ตามบันทึก (แก้ในหน้าบันทึกได้) ถ้ามี ไม่งั้นตามใบเสนอราคา · รย. จับจากเลข ขย. ที่กรอกในหน้า รย. · ผู้ผลิตจาก DrugCatNow ตาม hospcode (ยังไม่ลากไฟล์ = ว่าง)
      รย. ที่ส่งออกแล้วแต่ไม่มีใบเสนอราคาในประวัติ (ขย. ออกนอกโปรแกรม / ไม่ได้กรอกเลข ขย.) = แถวของตัวเอง ชื่อรายการและยอดตามที่เก็บไว้กับ รย. ไม่มีจำนวน / ราคาต่อหน่วย
        รย. ที่อ้างใบงวด (0054.1/2570) อยู่ใต้ใบเสนอราคาของ ขย. ใบหลัก (ผู้พัฒนาเห็นเอง 29 ธ.ค. 69 · ข้อ 2.90 · #81)
+     ใบยืม WB / WV ไม่อยู่ในขั้นตอนจัดซื้อ (พี่โอม 29 ธ.ค. 69 · ข้อ 2.88 · #82): ไม่แสดง ไม่นับ จนกว่าจะพิมพ์ wb / wv · บอกจำนวนที่ไม่แสดงไว้เสมอ
+       WB ที่มี ภย. / ขย. / รย. ต่อแล้ว (ชุดเลขเก่าก่อนแยก W) ยังแสดง ไม่งั้นค้นเลขบันทึกแล้วขึ้นว่าไม่พบ
      "เลขที่หายไป" รอคำตอบข้อ 75 */
   var FIND_MAX = 300;
   function findNorm(s){ return String(s == null ? '' : s).toLowerCase().replace(/\./g, ''); }
@@ -5930,7 +5956,7 @@
         var x = ml.filter(function(v){ return String(v.id || v.qname || v.name || '') === key || (!v.id && v.qname === l.name); })[0];
         var qty = x && x.qty !== '' && x.qty != null ? +x.qty : +l.qty || 0, price = x && x.price !== '' && x.price != null ? +x.price : +l.price || 0;
         var cs = calls.map(function(c, ci){ var n = +((c.qty || {})[key]) || 0; return n > 0 ? k.y + '.' + (kn ? instNo({ kNo:kn }, ci) : '(' + (ci + 1) + ')') + ' · ' + fmt1(n) + (c.issued ? '' : ' (ยังไม่ส่งออก)') : ''; }).filter(Boolean);
-        var r = { key:qKey(d), first:i === 0, w:d.no + (d.dup ? ' · ' + d.dup : ''), date:d.date, p:p, k:kk, y:kn ? k.y + '.' + kn : '', calls:cs, ry:ry, proj:d.egp && d.egp.proj || '',
+        var r = { key:qKey(d), first:i === 0, loan:/^W[BV]/i.test(d.no) && !p && !kk && !ry.length, w:d.no + (d.dup ? ' · ' + d.dup : ''), date:d.date, p:p, k:kk, y:kn ? k.y + '.' + kn : '', calls:cs, ry:ry, proj:d.egp && d.egp.proj || '',
           company:d.company || '', id:l.id || '', name:l.name || '', generic:x && x.name !== l.name ? x.name : '', mfr:it.manufact || '',
           qty:qty, unit:l.unitP || 'กล่อง', price:price, amt:Math.round(qty * price * 100) / 100 };
         r.hay = findNorm([r.w, d.series, d.date, isoShortTh(d.date), p, kk, r.y, r.proj, cs.join(' '), ry.join(' '), r.company, companyHint(r.company), r.id, r.name, r.generic, r.mfr].join(' ').replace(/\s+/g, ' ')) + ' ' + findNorm([p, kk, r.y, ry.join(' ')].join(' ').replace(/\s+/g, ''));
@@ -5950,21 +5976,28 @@
   function findRender(){
     var tb = document.getElementById('find-table'); if(!tb) return;
     var toks = findNorm(document.getElementById('find-q').value).trim().split(/\s+/).filter(Boolean);
-    var rows = findRows(), hit = rows.filter(function(r){ return toks.every(function(t){ return r.hay.indexOf(t) >= 0; }); });
+    var rows = findRows(), hit = rows.filter(function(r){ return toks.every(function(t){ return r.hay.indexOf(t) >= 0; }); }), loans = {};
+    if(!toks.some(function(t){ return /^w[bv]/.test(t); })) hit = hit.filter(function(r){ if(r.loan) loans[r.key] = 1; return !r.loan; });
+    var nLoan = Object.keys(loans).length;
     var docs = {}; hit.forEach(function(r){ docs[r.key] = 1; });
     var shown = hit.slice(0, FIND_MAX), last = null;
     tb.innerHTML = shown.map(function(r){
       var top = r.key !== last; last = r.key;
       var docCells = top ? '<td>' + (r.noQ ? '<span style="color:var(--ink-faint)">ไม่มีใบเสนอราคา</span>' : '<b>' + esc(r.w) + '</b>') + '<span class="find-sub">' + esc(isoShortTh(r.date)) + '</span><span class="find-sub">' + esc(r.company) + '</span></td><td>' + esc(r.p) + '</td>' +
-        '<td>' + esc(r.k) + (r.y ? '<span class="find-sub">' + esc(r.y) + '</span>' : '') + (r.proj ? '<span class="find-sub">โครงการ ' + esc(r.proj) + '</span>' : '') + '</td>' : '<td></td><td></td><td></td>';
+        '<td' + (r.p ? ' data-p="' + esc(r.p) + '"' : '') + '>' + esc(r.k) + (r.y ? '<span class="find-sub">' + esc(r.y) + '</span>' : '') + (r.proj ? '<span class="find-sub">โครงการ ' + esc(r.proj) + '</span>' : '') + '</td>' : '<td></td><td></td><td></td>';
       return '<tr' + (top ? ' class="find-doc"' : '') + '>' + docCells +
         '<td>' + (top ? esc(r.ry.join(' · ')) : '') + '</td>' +
-        '<td>' + esc(r.name) + (r.id ? '<span class="find-sub">' + esc(r.id) + '</span>' : '') + (r.generic ? '<span class="find-sub">' + esc(r.generic) + '</span>' : '') +
+        '<td>' + esc(r.name) + (r.generic ? '<span class="find-sub">' + esc(r.generic) + '</span>' : '') + (r.id || r.mfr ? '<span class="find-sub">' + esc([r.id, r.mfr].filter(Boolean).join(' · ')) + '</span>' : '') +
           r.calls.map(function(c){ return '<span class="find-sub">งวด ' + esc(c) + '</span>'; }).join('') + '</td>' +
-        '<td>' + esc(r.mfr) + '</td><td class="mono">' + (r.noQ ? '' : fmt1(r.qty) + ' ' + esc(r.unit)) + '</td><td class="mono">' + (r.price ? fmt2(r.price) : '') + '</td><td class="mono">' + (r.amt ? fmt2(r.amt) : '') + (top && r.total ? fmt2(r.total) + '<span class="find-sub">รวมทั้งใบ รย.</span>' : '') + '</td></tr>';
-    }).join('') || '<tr><td colspan="9">' + (rows.length ? 'ไม่พบเอกสารที่ตรงกับคำค้น' : 'ยังไม่มีเอกสารในประวัติ') + '</td></tr>';
+        '<td class="mono"' + (r.price ? ' data-price="' + fmt2(r.price) + '"' : '') + '>' + (r.noQ ? '' : fmt1(r.qty) + ' ' + esc(r.unit)) + '</td><td class="mono">' + (r.price ? fmt2(r.price) : '') + '</td><td class="mono">' + (r.amt ? fmt2(r.amt) : '') + (top && r.total ? fmt2(r.total) + '<span class="find-sub">รวมทั้งใบ รย.</span>' : '') + '</td></tr>';
+    }).join('') || '<tr><td colspan="8" class="find-none">' + (toks.length && rows.length ? 'ลองแบบนี้<ul>' +
+      (toks.length > 1 ? '<li>หลายคำต้องตรงทุกคำ ลองเอาบางคำออก</li>' : '') + '<li>พิมพ์เฉพาะตัวเลข เช่น 0054 หรือชื่อยาบางส่วน</li>' +
+      (nLoan ? '<li>มีใบยืม WB / WV ที่ตรงคำค้น ' + nLoan + ' ใบ พิมพ์ WB หรือ WV เพิ่มเพื่อดู</li>' : '') +
+      '<li>หน้านี้มีเฉพาะเอกสารที่ส่งออกจากโปรแกรม และใบเสนอราคาที่ลากไฟล์เข้ามา</li></ul>'
+      : 'ยังไม่มีเอกสารในประวัติ เอกสารที่ส่งออกจากโปรแกรมจะขึ้นที่นี่') + '</td></tr>';
     var n = Object.keys(docs).length;
-    document.getElementById('find-count').textContent = (toks.length ? 'พบ ' : 'ทั้งหมด ') + hit.length + ' รายการ ใน ' + n + ' ใบ' +
+    document.getElementById('find-count').textContent = !hit.length && toks.length && rows.length ? 'ไม่พบเอกสารที่ตรงกับ "' + document.getElementById('find-q').value.trim() + '"' : (toks.length ? 'พบ ' : 'ทั้งหมด ') + hit.length + ' รายการ ใน ' + n + ' ใบ' +
+      (nLoan ? ' · ไม่รวมใบยืม WB / WV ' + nLoan + ' ใบ (พิมพ์ WB หรือ WV เพื่อดู)' : '') +
       (hit.length > shown.length ? ' · แสดง ' + FIND_MAX + ' รายการแรก (ใหม่สุดก่อน) พิมพ์คำค้นเพิ่มให้แคบลง' : '') +
       (rows.length && !state.items.length ? ' · ยังไม่ได้ลากไฟล์ HIS ช่องผู้ผลิตจึงว่าง' : '');
   }
@@ -7826,6 +7859,7 @@
         if(page === 'ry') ryOpen();
       }
       if(page === 'quote' || page === 'memo') histTo(page === 'memo');
+      document.body.classList.toggle('on-find', page === 'find');
       if(page === 'find') findRender();
       if(page === 'reg'){ regRender(); if(shOn() && Date.now() - SH.pulledAt > 60000) shSync(); }
       if(page === 'egp'){ egpRender(); if(shOn() && Date.now() - SH.pulledAt > 60000) shSync(); }   /* เลขที่เครื่องอื่นลงไว้ (#71) */

@@ -727,13 +727,15 @@ h.load({ inside:true }).then(function(p){
     p.document.querySelector('#side-nav [data-go="find"]').click();
     var fq = p.document.getElementById('find-q'), ft = p.document.getElementById('find-table');
     function fs(s){ fq.value = s; fire(fq, 'input'); return [].map.call(ft.querySelectorAll('tr'), function(tr){ return [].map.call(tr.cells, function(c){ return c.textContent; }); }); }
+    function cnt(){ return p.document.getElementById('find-count').textContent; }
+    function none(s){ var t = fs(s); return t.length === 1 && cnt().indexOf('ไม่พบเอกสาร') === 0; }
     var all = fs('');
     eq(all.length, 3, 'one row per item in every quote');
     eq(all[0][0].indexOf('WM010-70'), 0, 'newest quote first');
-    ok(/^ทั้งหมด 3 รายการ ใน 2 ใบ/.test(p.document.getElementById('find-count').textContent), 'count of items and quotes');
+    ok(/^ทั้งหมด 3 รายการ ใน 2 ใบ/.test(cnt()), 'count of items and quotes');
     ['ภย.0020', 'ภย0020', 'ขย.0054', 'ย.0054', 'รย.1400', 'W313', 'amlopine', 'เบอร์ลิน'].forEach(function(s){ eq(fs(s).length, 2, s + ' finds both items of W313-69'); });
     eq(fs('glove ภว').length, 1, 'two words, both match');
-    ok(/ไม่พบเอกสาร/.test(fs('glove ขย')[0][0]), 'two words must both match');
+    ok(none('glove ขย'), 'two words must both match');
     var r = fs('a5');
     eq(r.length, 1, 'hospcode finds one item');
     eq(r[0][0].indexOf('W313-69'), 0, 'first row of a document shows its quote number');
@@ -743,10 +745,10 @@ h.load({ inside:true }).then(function(p){
     ok(r[0][0].indexOf('บริษัท เบอร์ลิน') > 0, 'company under the quote number');
     ok(r[0][4].indexOf('A5') > 0 && r[0][4].indexOf('AMLODIPINE 5 MG (AMLOPINE)') > 0, 'generic name from the memo');
     ok(r[0][4].indexOf('งวด ย.0054.1/2570 · 40') > 0 && r[0][4].indexOf('ย.0054.2/2570 · 10 (ยังไม่ส่งออก)') > 0, 'installment batches with quantity, unexported marked');
-    ok(/^180 /.test(r[0][6]) && r[0][8] === '54,000.00', 'quantity from the memo (edited), amount = qty × price');
-    ok(/ไม่พบเอกสาร/.test(fs('ขว.0012')[0][0]), 'number filled in by the program, not exported: not matched');
+    ok(/^180 /.test(r[0][5]) && r[0][7] === '54,000.00', 'quantity from the memo (edited), amount = qty × price');
+    ok(none('ขว.0012'), 'number filled in by the program, not exported: not matched');
     eq(fs('ภว.0040')[0][1], 'ภว.0040/2569', 'ภว. typed by hand');
-    ok(/ไม่พบเอกสาร/.test(fs('zzzz')[0][0]), 'nothing found says so');
+    ok(none('zzzz'), 'nothing found says so');
     ok(!p.document.getElementById('find-panel').querySelector('button'), 'read-only: no buttons on the page');
 
     /* รย. ที่ส่งออกแล้วแต่ ขย. ไม่มีใบเสนอราคาในประวัติ (ผู้พัฒนาเห็นเอง 29 ธ.ค. 69 · ข้อ 2.90 · #81) */
@@ -761,19 +763,44 @@ h.load({ inside:true }).then(function(p){
     ok(r[0][0].indexOf('ไม่มีใบเสนอราคา') === 0 && r[0][0].indexOf('บริษัท ซี จำกัด') > 0, 'says there is no quote, company shown');
     ok(r[0][1] === '' && r[0][2] === 'ขย.0093/2569ย.0093/2569' && r[0][3] === 'รย.1401/2569', 'its ขย. / ย. / รย. numbers');
     ok(r[0][4] === 'TESTITEM C1' && r[1][4] === 'TESTITEM C2', 'item names kept with the รย.');
-    ok(r[0][6] === '' && r[0][7] === '' && /^12,345\.50/.test(r[0][8]) && r[1][8] === '', 'quantity and price blank, total of the รย. once');
+    ok(r[0][5] === '' && r[0][6] === '' && /^12,345\.50/.test(r[0][7]) && r[1][7] === '', 'quantity and price blank, total of the รย. once');
     ['ขย.0093', 'ย0093', 'testitem c2', 'iv-77', 'PN-2'].forEach(function(s){ ok(fs(s)[0][3] === 'รย.1401/2569' || fs(s)[0][4] === 'TESTITEM C2', s + ' finds it too'); });
     r = fs('รยว.0051');
     ok(r.length === 1 && r[0][2] === '' && r[0][3] === 'รยว.0051/2569', 'รยว. with no ขว. number');
-    ok(/ไม่พบเอกสาร/.test(fs('รย.1402')[0][0]), 'รย. not exported yet: not shown');
+    ok(none('รย.1402'), 'รย. not exported yet: not shown');
     r = fs('รย.1403');
     ok(r.length === 2 && r[0][0].indexOf('W313-69') === 0 && r[0][3] === 'รย.1400/2569 · รย.1403/2569', 'รย. of one delivery batch (ย.0054.1) sits under the quote of the order');
     eq(fs('รย.1400').length, 2, 'รย. with a quote is not listed twice');
     all = fs('');
     ok(all.length === 6 && all[0][3] === 'รย.1401/2569' && all[2][0].indexOf('WM010-70') === 0 && all[3][3] === 'รยว.0051/2569' && all[4][0].indexOf('W313-69') === 0, 'sorted by date together with the quotes');
-    ok(/^ทั้งหมด 6 รายการ ใน 4 ใบ/.test(p.document.getElementById('find-count').textContent), 'counted with the quotes');
+    ok(/^ทั้งหมด 6 รายการ ใน 4 ใบ/.test(cnt()), 'counted with the quotes');
     I.set('quoteHist', { slot:'_quotes', next:{}, docs:[] });
     eq(fs('รย.1401').length, 2, 'found with no quote history at all');
+
+    /* อ่านง่ายขึ้น + ซ่อนใบยืม WB (พี่โอม 29 ธ.ค. 69 · ข้อ 2.88 · รีวิวหน้าจอ F4–F12 · #82) */
+    scope = 'document search: layout and loans';
+    var fPan = p.document.getElementById('find-panel'), cEl = p.document.getElementById('find-count');
+    I.get('memoSet').ry = {};
+    I.set('quoteHist', { slot:'_quotes', next:{}, docs:[
+      { no:'WB180-70', series:'W', company:'บริษัท เอ', date:'2026-12-28', lines:[{ id:'L1', name:'LOANITEM', qty:5, price:10 }] },
+      { no:'WV003-70', series:'WM', company:'บริษัท เอ', date:'2026-12-27', lines:[{ id:'L2', name:'LOANGAUZE', qty:5, price:10 }] },
+      { no:'WB012-69', series:'W', company:'บริษัท เอ', date:'2026-10-05', lines:[{ id:'L3', name:'OLDSERIES', qty:5, price:10 }], memo:{ kind:'drug', pNo:'0009/2569', kNo:'', auto:{ p:false }, issued:{ p:{ no:'0009/2569' } }, lines:[] } },
+      { no:'W181-70', series:'W', company:'บริษัท เอ', date:'2026-12-20', lines:[{ id:'N1', name:'NORMALITEM', qty:5, price:10 }] } ] });
+    all = fs('');
+    ok(all.length === 2 && all[0][0].indexOf('W181-70') === 0 && all[1][0].indexOf('WB012-69') === 0, 'loan quotes hidden, a WB that already has a memo stays');
+    ok(/^ทั้งหมด 2 รายการ ใน 2 ใบ/.test(cnt()) && /ไม่รวมใบยืม WB \/ WV 2 ใบ/.test(cnt()), 'loans not counted, and the page says how many are left out');
+    eq(fs('wb').length, 2, 'typing WB shows them');
+    ok(fs('WB180').length === 1 && !/ไม่รวมใบยืม/.test(cnt()), 'a WB number is found, nothing hidden then');
+    eq(fs('wv003').length, 1, 'WV too');
+    ok(none('loanitem') && /ใบยืม WB \/ WV ที่ตรงคำค้น 1 ใบ/.test(ft.textContent), 'an item only on a loan: says the loan exists and how to see it');
+    ok(none('zz9 <b>') && cnt() === 'ไม่พบเอกสารที่ตรงกับ "zz9 <b>"' && /ต้องตรงทุกคำ/.test(ft.textContent) && ft.querySelectorAll('b').length === 0, 'not found: repeats the words typed, says what to try');
+    ok(none('zz9') && !/ต้องตรงทุกคำ/.test(ft.textContent) && /เฉพาะตัวเลข/.test(ft.textContent), 'one word: no advice about several words');
+    ok(cEl.getAttribute('role') === 'status' && (cEl.compareDocumentPosition(fPan.querySelector('table')) & 4) === 4, 'count is announced and sits above the table');
+    ok(/ผู้ผลิต/.test(fPan.querySelector('thead').textContent) && fPan.querySelectorAll('thead th').length === 8 && fs('w181')[0].length === 8, 'maker under the item name: 8 columns');
+    ok(fPan.querySelector('.desc').textContent.length < 90, 'one-sentence description');
+    I.set('quoteHist', { slot:'_quotes', next:{}, docs:[] });
+    fs('');
+    ok(/ยังไม่มีเอกสาร/.test(ft.textContent), 'empty history says so');
 
     scope = 'page';
     ok(!p.errors.length, 'no script errors' + (p.errors.length ? ': ' + p.errors.join(' | ') : ''));
