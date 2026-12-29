@@ -28,7 +28,7 @@ const ok = (c, m) => { console.log((c ? '  ✓ ' : '  ✗ ') + m); if(c) passes+
   const groups = [...nav.querySelectorAll('.sg-t')].map(x => x.textContent.slice(1));
   ok(groups.join('|') === 'ใบเสนอราคา|บันทึกขอซื้อ / สั่งซื้อ|บันทึกตรวจรับ|เอกสารการเงิน|ข้อมูลยาและสถิติ|ข้อมูล', 'six groups in the order of picture ข');
   const soon = [...nav.querySelectorAll('.si.soon')];
-  ok(soon.length === 1 && soon.every(x => x.tagName === 'SPAN'), 'one "(รอทำ)" item left (ชุดเกิน 100,000), not clickable · เลข e-GP / GFMIS is a page now (#71)');
+  ok(soon.length === 0, 'no "(รอทำ)" item left: ชุดเกิน 100,000 is complete (#68)');
   ok(content.classList.contains('paged') && onIds().join() === 'dropzone,importnote,filestatus', 'first visit opens the data page: ' + onIds().join());
   ok([...content.children].every(el => el.hasAttribute('data-view') || ['masthead', 'errorbar'].some(c => el.classList.contains(c))), 'every block belongs to a page (except name and error bar)');
 
@@ -69,6 +69,9 @@ const ok = (c, m) => { console.log((c ? '  ✓ ' : '  ✗ ') + m); if(c) passes+
   click('memo-p'); let t = scrolled.pop(); ok(t && t.getAttribute('data-f') === 'pNo' && flashed(t) && d.activeElement === t, 'ภย. → ภย. number field');
   click('memo-k'); t = scrolled.pop(); ok(t && t.getAttribute('data-f') === 'kNo' && flashed(t), 'ขย. → ขย. number field');
   click('memo-y'); t = scrolled.pop(); ok(t && t.getAttribute('data-act') === 'exp-y', 'ย. → export ย. button');
+  click('memo-over'); t = scrolled.pop(); ok(t && t.id === 'memo-sum' && /ไม่ถึง 100,000/.test(t.textContent), 'ชุดเกิน 100,000 on a small purchase → says why it is not there');
+  I.get('memoState').d.lines[0].price = 150000; I.get('renderMemo')();
+  click('memo-over'); t = scrolled.pop(); ok(t && /ขก\./.test(t.textContent) && flashed(t), 'ชุดเกิน 100,000 → first step of the set');
 
   /* bug 11 Dec 2026: the memo page opened straight from the menu (quote box never opened) showed "ไม่พบ" in the picker;
      the "ล้างที่เลือก" button is also on the memo page */

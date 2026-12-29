@@ -233,6 +233,16 @@ h.load({ inside:true }).then(function(p){
       .then(function(buf){ SY[key] = unzip(buf); }, function(e){ SY[key] = { err:e }; }));
   });
 
+  /* แบบแสดงความบริสุทธิ์ใจ (#68): his 4 samples "07_…": with the ย. number for every purchase, price / specification committees from 100,000, buying committee from 500,000 (questions 57, 63) */
+  var PU = {}, puD = function(series, total, g){ var d = overD(total); Object.keys(g || {}).forEach(function(x){ d.g[x] = g[x]; }); return [series, d]; };
+  var PUD = { y:['y'].concat(puD('W', 5000)), ynon:['y'].concat(puD('WM', 5000)), ref:['ref'].concat(puD('W', 150000)), spec:['spec'].concat(puD('WM', 150000)), buy:['buy'].concat(puD('W', 600000)),
+    typed:['ref'].concat(puD('W', 150000, { puWhat:'ซื้อหัวเรื่องพิมพ์เอง' })), empty:['ref'].concat(puD('W', 150000)) };
+  PUD.y[2].kNo = '32/2570'; PUD.empty[2].g.ref = ['', '', '']; PUD.empty[2].officer = PUD.empty[2].supHead = '';
+  Object.keys(PUD).forEach(function(key){
+    jobs.push(Promise.resolve().then(function(){ return blobBytes(w, I.get('buildMemoPU')({ no:PUD[key][1] + '017-70', series:PUD[key][1], company:'บริษัท ทดสอบ จำกัด', lines:[] }, PUD[key][2], PUD[key][0])); })
+      .then(function(buf){ PU[key] = unzip(buf); }, function(e){ PU[key] = { err:e }; }));
+  });
+
   /* สผ. (#68): sample สผ.0001/2569 (one item, price kept); from 500,000 only; offered / negotiated price per item (his note: default = old price, new price can be typed); both paragraphs can be typed */
   var SP = {}, spD = function(series, lines, g){
     var d = overD(600000); d.lines[0].pack = '1 กล่อง (30 SACHET)'; if(lines) d.lines = lines;
@@ -487,6 +497,35 @@ h.load({ inside:true }).then(function(p){
       if(key === 'reftyped') ok(all.indexOf('เป็นเงิน 60,000.00 บาท และรายการที่ใช้ราคาจาก ราคาที่ได้มาจากการสืบราคาจากท้องตลาด จำนวน 1 รายการ เป็นเงิน 50,000.00 บาท รวมกำหนดราคากลาง เป็นเงิน 110,000.00 บาท') > 0, 'announced price + typed source: each with its money, then the total');
     });
 
+    Object.keys(PUD).forEach(function(key){
+      scope = 'แบบแสดงความบริสุทธิ์ใจ ' + key;
+      var f = PU[key]; if(f.err){ ok(false, 'build threw: ' + (f.err.stack || f.err)); return; }
+      var which = PUD[key][0], P = parse(w, f).paras, all = P.map(function(x){ return x.text; }).join('|'), who = P.filter(function(x){ return /^ข้าพเจ้า\t/.test(x.text); });
+      ok(!f['word/media/garuda.png'], 'no Garuda (none in the samples)');
+      ok(/ขอให้คำรับรองว่าไม่มีความเกี่ยวข้อง.*ประกาศกรมการแพทย์.*พ\.ศ\. 2560\|/.test(all) && /ที่เข้ามามีนิติสัมพันธ์ ข้าพเจ้าจะรายงานให้ทราบโดยทันที/.test(all), 'both statement paragraphs');
+      eq(find(P, /^ขอให้คำรับรอง/).jc, 'thaiDistribute', 'statement justified');
+      var W2 = [/^ข้าพเจ้า\t.*หัวหน้า.*\tหัวหน้าเจ้าหน้าที่พัสดุ$/, /^ข้าพเจ้า\t.*ทดสอบสอง.*\tเจ้าหน้าที่พัสดุ$/];
+      if(which === 'y'){
+        ok(all.indexOf('ความบริสุทธิ์ใจในการสั่งซื้อ\t' + (key === 'ynon' ? 'วัสดุวิทยาศาสตร์และการแพทย์' : 'ยา') + '\tเลขที่\t' + (key === 'ynon' ? 'ยว.0005/2570' : 'ย.0032/2570') + '\t|') === 0, 'heading with what is bought and the ย. / ยว. number, padded');
+        ok(/\|ของหัวหน้าเจ้าหน้าที่พัสดุ และเจ้าหน้าที่พัสดุ\|/.test(all) && who.length === 2 && W2.every(function(re, i){ return re.test(who[i].text); }), 'head of supplies and supply officer declare');
+        ok(!/กรรมการ/.test(all) && /ลงนาม[._]+หัวหน้าเจ้าหน้าที่พัสดุ\|\t\([^)|]*\)\|.*ลงนาม[._]+เจ้าหน้าที่พัสดุ\|\t\([^)|]*\)/.test(all), 'two signatures, no committee');
+      } else {
+        var t = { ref:'ของหัวหน้าพัสดุ เจ้าหน้าที่พัสดุ และคณะกรรมการกำหนดราคากลาง (ราคาอ้างอิง)', spec:'ของหัวหน้าพัสดุ เจ้าหน้าที่พัสดุ และคณะกรรมการกำหนดรายละเอียดคุณลักษณะเฉพาะ', buy:'ของคณะกรรมการซื้อโดยวิธีเฉพาะเจาะจง มาตรา 56 (2) ค' }[which];
+        var what = key === 'typed' ? 'ซื้อหัวเรื่องพิมพ์เอง' : key === 'spec' ? 'ซื้อวัสดุวิทยาศาสตร์และการแพทย์' : 'ซื้อยา';
+        eq(all.indexOf('แบบแสดงความบริสุทธิ์ใจในการจัดซื้อ|' + what + ' จำนวน 1 รายการ|ในการเปิดเผยข้อมูลความขัดแย้งทางผลประโยชน์|' + t + '|'), 0, 'four centred heading lines');
+        ok(P.slice(0, 4).every(function(x){ return x.jc === 'center'; }), 'heading centred');
+        var staff = which === 'buy' ? 0 : 2; eq(who.length, staff + 3, 'people declaring');
+        ok(/\tประธานกรรมการ$/.test(who[staff].text) && /\tกรรมการ$/.test(who[staff + 1].text) && /\tกรรมการ$/.test(who[staff + 2].text), 'chair then two members');
+        ok(/ลงนาม\.+หัวหน้าเจ้าหน้าที่พัสดุ/.test(all) === (staff > 0), 'supply staff sign except on the 56 (2) ค form');
+        ok(/\|\t\(ลงชื่อ\)\.+ประธานกรรมการ\|/.test(all) && (all.match(/\(ลงชื่อ\)\.+กรรมการ/g) || []).length === 2, 'committee signatures');
+        if(key === 'empty') ok(!/undefined|null/.test(all) && who.every(function(x){ return /^ข้าพเจ้า\t\t\S+$/.test(x.text); }) && (all.match(/\(\.{20,}\)/g) || []).length === 5, 'nobody picked: one dotted line to write on, dots under the signatures');
+        else {
+          ok(who[staff].text.indexOf({ ref:'ทดสอบหนึ่ง', spec:'ทดสอบสอง', buy:'ทดสอบสาม' }[which]) > 0, 'people of this committee, not another');
+          if(staff) ok(W2.every(function(re, i){ return re.test(who[i].text); }), 'head of supplies and supply officer first');
+          ok(/^ข้าพเจ้า\t\S+\t\S+\t/.test(who[staff].text) && who.every(function(x){ return x.tabs.join() === who[0].tabs.join(); }), 'first name and surname in their own columns, lined up');
+        }
+      }
+    });
     Object.keys(SYD).forEach(function(key){
       scope = 'สย. ' + key;
       var f = SY[key]; if(f.err){ ok(false, 'build threw: ' + (f.err.stack || f.err)); return; }
@@ -708,6 +747,25 @@ h.load({ inside:true }).then(function(p){
     saved = []; I.set('saveBlob', function(b, n){ saved.push(n); }); ov('[data-act="g-sp"]').click(); I.set('saveBlob', keepSave);
     var spg = I.get('qFind')('W102-70').memo;
     ok(/^สผ0001-2570 ภย\S+ DRUG\.docx$/.test(saved[0]) && spg.g.spNo === '0001/2570' && spg.g.spIssued && spg.lines[0].spNew === '950' && /✓ สผ\. ส่งออกแล้ว/.test(sw()), 'exported: ' + saved[0] + ', number padded, kept with the quote');
+    /* แบบแสดงความบริสุทธิ์ใจ: 3 committee forms from 500,000, 2 from 100,000, the ย. form at every amount */
+    scope = 'memo screen แบบแสดงความบริสุทธิ์ใจ';
+    var puExp = function(id){ saved = []; I.set('saveBlob', function(b, n){ saved.push(n); }); var asked = 0, cf = w.confirm; w.confirm = function(){ asked++; return true; }; mb.querySelector('[data-act="pu-' + id + '"]').click(); w.confirm = cf; I.set('saveBlob', keepSave); return asked; };
+    ok(['y', 'ref', 'spec', 'buy'].every(function(x){ return !!mb.querySelector('[data-act="pu-' + x + '"]'); }), 'from 500,000: all four');
+    var pw = ov('[data-gf="puWhat"]'); ok(pw.value === '' && pw.placeholder === 'ซื้อยา', 'heading default shown (question 63)');
+    pw.value = 'ซื้อวัสดุวิทยาศาสตร์และการแพทย์'; fire(pw, 'input');
+    ok(puExp('y') === 1, 'ย. not exported yet: asks first');
+    ok(/^ใบแสดงความบริสุทธิ์ใจ ย\S+ DRUG\.docx$/.test(saved[0]), 'file name: ' + saved[0]);
+    puExp('ref'); ok(/^แบบแสดงความบริสุทธิ์ใจ กำหนดราคากลาง ภย\S+ DRUG\.docx$/.test(saved[0]), 'file name: ' + saved[0]);
+    puExp('spec'); puExp('buy');
+    var pug = I.get('qFind')('W102-70').memo.g;
+    ok(pug.puWhat === 'ซื้อวัสดุวิทยาศาสตร์และการแพทย์' && ['y', 'ref', 'spec', 'buy'].every(function(x){ return pug.puIssued[x] && pug.puIssued[x].at; }), 'heading and exports kept with the quote');
+    ok(/✓ ราคากลาง ส่งออกแล้ว/.test(ov('#memo-pu-warn').textContent) && /✓ ส่งออกแล้ว/.test(mb.querySelector('#memo-puy-warn').textContent), 'exports shown');
+    I.get('memoOpen')('W102-70'); ok(ov('[data-gf="puWhat"]').value === 'ซื้อวัสดุวิทยาศาสตร์และการแพทย์' && I.get('memoState').d.g.puIssued.buy, 'still there when opened again');
+    var so = mb.querySelector('[data-who="officer"]'), so0 = so.value; so.value = ''; fire(so, 'change'); ok(/เจ้าหน้าที่พัสดุ/.test(mb.querySelector('#memo-puy-warn').textContent), 'no supply officer: warned at the ย. form');
+    I.get('memoState').d.officer = so0;
+    I.get('memoOpen')('W101-70'); ok(!!mb.querySelector('[data-act="pu-ref"]') && !mb.querySelector('[data-act="pu-buy"]') && ov('[data-gf="puWhat"]').value === '', 'from 100,000: no 56 (2) ค form; heading back to the default');
+    var qp = mb.querySelector('[data-l="qty"][data-i="0"]'), q0 = qp.value; qp.value = '1'; fire(qp, 'input'); ok(!mb.querySelector('[data-act="pu-ref"]') && !!mb.querySelector('[data-act="pu-y"]'), 'under 100,000: only the ย. form'); qp.value = q0; fire(qp, 'input');
+    scope = 'memo screen สผ.';
     I.get('memoOpen')('W101-70'); ok(I.get('memoState').d.g.ppAnn === '2026-11-16' && I.get('memoState').d.g.ppNo === '', 'next purchase: last announcement date, no number');
     ok(I.get('memoState').d.g.syNo === '' && I.get('memoState').d.g.syCmd === '' && !I.get('memoState').d.g.syIssued, 'next purchase: no สย. number, order back to its ภย.');
     I.get('memoSet').pick.g.ppSheet = 'ราคากลาง 19-09-68'; delete I.get('qFind')('W101-70').memo; I.get('memoOpen')('W101-70');

@@ -500,7 +500,7 @@
     <button type="button" class="si" data-go="memo-p">ภย. / ภว.</button>
     <button type="button" class="si" data-go="memo-k">ขย. / ขว.</button>
     <button type="button" class="si" data-go="memo-y">ย. / ยว. หนังสือสั่งซื้อ</button>
-    <span class="si soon" title="ยังไม่ได้ทำ (อยู่ในรายการรอทำ)">ชุดเกิน 100,000</span></div>
+    <button type="button" class="si" data-go="memo-over" title="ขก. คำสั่งแต่งตั้ง ภ.พิเศษ บก.06 สย. สผ. แบบแสดงความบริสุทธิ์ใจ">ชุดเกิน 100,000</button></div>
   <div class="sg"><div class="sg-t"><i aria-hidden="true">ร</i>บันทึกตรวจรับ</div>
     <button type="button" class="si" data-go="ry">รย. (ยา) / รยว. (มิใช่ยา)</button></div>
   <div class="sg"><div class="sg-t"><i aria-hidden="true">฿</i>เอกสารการเงิน</div>
@@ -3458,7 +3458,7 @@
   function wRun(text, o){
     o = o || {}; var sz = o.sz || 32;
     var rp = '<w:rPr><w:rFonts w:ascii="' + DOCX_FONT + '" w:hAnsi="' + DOCX_FONT + '" w:cs="' + DOCX_FONT + '"/>' + (o.b ? '<w:b/><w:bCs/>' : '') +
-      '<w:sz w:val="' + sz + '"/><w:szCs w:val="' + sz + '"/>' + (o.u ? '<w:u w:val="dotted"/>' : '');
+      '<w:sz w:val="' + sz + '"/><w:szCs w:val="' + sz + '"/>' + (o.u ? '<w:u w:val="' + (o.u === 'single' ? 'single' : 'dotted') + '"/>' : '');
     return String(text == null ? '' : text).split('\n').map(function(line, li){
       return (li ? '<w:r>' + rp + '</w:rPr><w:br/></w:r>' : '') + line.split('\t').map(function(seg, si){
         return (si ? '<w:r>' + rp + '</w:rPr><w:tab/></w:r>' : '') + (seg ? '<w:r>' + rp + (/[฀-๿]/.test(seg) ? '<w:cs/>' : '') + '</w:rPr><w:t xml:space="preserve">' + xe(seg) + '</w:t></w:r>' : '');
@@ -4034,6 +4034,45 @@
       wPara(wRun('\t' + (memoSign(dir) || 'ผู้อำนวยการ' + hosp)), { tabs:C });
     return docxBlob(body, memoSet.garuda, long ? { top:851, right:1440, bottom:567, left:1440 } : null);
   }
+  /* ---- แบบแสดงความบริสุทธิ์ใจ (#68 · ตัวอย่าง "07_…" 4 ไฟล์ของพี่โอม) ----
+     y = ใบแสดงความบริสุทธิ์ใจ อ้างเลข ย. ออกได้ทุกวงเงิน (ค่าตั้งต้นข้อ 57) · ref / spec = คณะกรรมการราคากลาง / คุณลักษณะเฉพาะ ตั้งแต่ 100,000 · buy = คณะกรรมการซื้อ มาตรา 56 (2) ค ตั้งแต่ 500,000
+     ผู้ลงนาม: หัวหน้าเจ้าหน้าที่พัสดุ + เจ้าหน้าที่พัสดุ (ชุดเดียวกับ ขย. / ขก.) และกรรมการชุดนั้นใน ขก. · buy มีแต่กรรมการ ตามตัวอย่าง
+     หัวเรื่อง "ซื้อ…" ตั้งต้นตามชนิด แก้ได้ (ค่าตั้งต้นข้อ 63 · ตัวอย่างพิมพ์ "ซื้อวัสดุวิทยาศาสตร์และการแพทย์") · ใบ y ตัวอย่างพิมพ์ "เข้ามานิติสัมพันธ์" ตก "มี" จึงใช้ข้อความเดียวกับอีก 3 แบบ */
+  var PU_OF = { ref:'ของหัวหน้าพัสดุ เจ้าหน้าที่พัสดุ และคณะกรรมการกำหนดราคากลาง (ราคาอ้างอิง)', spec:'ของหัวหน้าพัสดุ เจ้าหน้าที่พัสดุ และคณะกรรมการกำหนดรายละเอียดคุณลักษณะเฉพาะ',
+    buy:'ของคณะกรรมการซื้อโดยวิธีเฉพาะเจาะจง มาตรา 56 (2) ค' };
+  var PU_NAME = { ref:'กำหนดราคากลาง', spec:'รายละเอียดคุณลักษณะเฉพาะ', buy:'มาตรา 56 (2) ค' }, PU_SHORT = { ref:'ราคากลาง', spec:'คุณลักษณะเฉพาะ', buy:'มาตรา 56 (2) ค' };
+  function puKindWhat(k){ return k === MEMO_KIND.non ? 'วัสดุวิทยาศาสตร์และการแพทย์' : 'ยา'; }
+  function puWhat(d, k){ return String((d.g || {}).puWhat || '').trim() || 'ซื้อ' + puKindWhat(k); }
+  function buildMemoPU(doc, d, which){
+    var k = memoKindOf(doc), g = d.g || {}, isY = which === 'y', C = { jc:'center' }, DOTS = '........................................';
+    var W = isY ? 9921 : 9071, L = Math.round(W / 4), R = W - L, AF = isY ? 160 : 0;   /* ความกว้างข้อความตามขอบกระดาษของตัวอย่าง */
+    function nm(p){ return '(' + (p ? p.name.trim().replace(/\s+/g, ' ') : DOTS) + ')'; }
+    var staff = which === 'buy' ? [] : [[memoPerson(d.supHead), 'หัวหน้าเจ้าหน้าที่พัสดุ'], [memoPerson(d.officer), 'เจ้าหน้าที่พัสดุ']];
+    var com = isY ? [] : [0, 1, 2].map(function(i){ return [memoPerson((g[which] || [])[i]), i ? 'กรรมการ' : 'ประธานกรรมการ']; });
+    /* ข้าพเจ้า ชื่อ นามสกุล หน้าที่: ชื่อกับนามสกุลคนละช่อง (รายชื่อพิมพ์คั่นด้วยเว้นวรรค 2 เคาะขึ้นไป) ช่องนามสกุลขยับตามชื่อที่ยาวที่สุด */
+    var rows = staff.concat(com).map(function(x){ return { n:x[0] ? x[0].name.trim().split(/\s{2,}/) : [''], duty:x[1] }; });
+    var at = rows.reduce(function(a, r){ return r.n.length > 1 ? Math.max(a, 2268 + Math.round(textTw(r.n[0], 32) * 0.82) + 150) : a; }, 4111);
+    function sign(a, before){
+      return wPara(wRun(a.map(function(x){ return '\t' + (isY || staff.indexOf(x) >= 0 ? 'ลงนาม' : '(ลงชื่อ)') + '....................................' + x[1]; }).join('')), { tabs:a.length > 1 ? [['center', L], ['center', R]] : [['center', isY ? 6700 : W / 2]], before:before, keep:1 }) +
+        wPara(wRun(a.map(function(x){ return '\t' + nm(x[0]); }).join('')), { tabs:a.length > 1 ? [['center', L], ['center', R]] : [['center', isY ? 6700 : W / 2]] });
+    }
+    var body = (isY ?
+        wPara(wRun('ความบริสุทธิ์ใจในการสั่งซื้อ') + wRun('\t' + puKindWhat(k) + '\t', { u:'single' }) + wRun('เลขที่') + wRun('\t' + k.y + '.' + (memoPadNo(d.kNo) || '                    ') + '\t', { u:'single' }),
+          { tabs:[['center', 4500], ['left', 6750], ['center', 8500], ['right', W]], after:AF }) +
+        wPara(wRun('ในการเปิดเผยข้อมูลความขัดแย้งทางผลประโยชน์'), { jc:'center', after:AF }) + wPara(wRun('ของหัวหน้าเจ้าหน้าที่พัสดุ และเจ้าหน้าที่พัสดุ'), { jc:'center', after:AF })
+      : ['แบบแสดงความบริสุทธิ์ใจในการจัดซื้อ', puWhat(d, k) + ' จำนวน ' + d.lines.length + ' รายการ', 'ในการเปิดเผยข้อมูลความขัดแย้งทางผลประโยชน์', PU_OF[which]].map(function(s, i){
+          return wPara(wRun(s), i === 3 ? { jc:'center', after:360 } : C); }).join('')) +
+      rows.map(function(r){
+        return wPara(wRun('ข้าพเจ้า') + wRun('\t' + r.n[0] + '\t' + (r.n.length > 1 ? r.n.slice(1).join(' ') + '\t' : ''), { u:1 }) + wRun(r.duty),
+          { tabs:[['left', 2268]].concat(r.n.length > 1 ? [['left', at]] : []).concat([['left', 7088]]), after:AF });
+      }).join('') +
+      wPara(wRun('ขอให้คำรับรองว่าไม่มีความเกี่ยวข้องหรือมีส่วนได้ส่วนเสียไม่ว่าโดยตรงหรือโดยอ้อม หรือผลประโยชน์ใดๆ ที่ก่อให้เกิดความขัดแย้งทางผลประโยชน์กับผู้ขาย ผู้รับจ้าง ผู้เสนองาน หรือผู้ชนะประมูล หรือผู้มีส่วนเกี่ยวข้องที่เข้ามามีนิติสัมพันธ์ ' +
+        'และวางตัวเป็นกลางในการดำเนินการเกี่ยวกับการพัสดุ ปฏิบัติหน้าที่ด้วยจิตสำนึก ด้วยความโปร่งใส สามารถให้มีผู้เกี่ยวข้องตรวจสอบได้ทุกเวลา มุ่งประโยชน์ส่วนรวมเป็นสำคัญ ' +
+        'ตามที่ระบุไว้ในประกาศกรมการแพทย์ ว่าด้วยแนวทางปฏิบัติงานในหน่วยงานด้านการจัดซื้อจัดจ้าง พ.ศ. 2560'), { first:1440, before:120, after:120, jc:'thaiDistribute' }) +
+      wPara(wRun('หากปรากฏว่าเกิดความขัดแย้งทางผลประโยชน์ระหว่างข้าพเจ้ากับผู้ขาย ผู้รับจ้าง ผู้เสนองาน หรือผู้ชนะประมูล หรือผู้มีส่วนเกี่ยวข้องที่เข้ามามีนิติสัมพันธ์ ข้าพเจ้าจะรายงานให้ทราบโดยทันที'), { first:1440, before:120, after:120, jc:'thaiDistribute' }) +
+      (isY ? sign([staff[0]], 720) + sign([staff[1]], 900) : (staff.length ? sign(staff, 720) : '') + sign([com[0]], 960) + sign([com[1], com[2]], 960));
+    return docxBlob(body, null, isY ? { top:737, right:851, bottom:1021, left:1134 } : { top:1134, right:1134, bottom:567, left:1701 });
+  }
   function buildMemoK(doc, d){
     var k = memoKindOf(doc), t = memoTotals(d), fy = memoFY(d.kDate || d.pDate), n = d.lines.length, I = { left:0, first:1418, jc:'thaiDistribute' };
     var off = memoPerson(d.officer), head = memoPerson(d.supHead), ex = memoPerson(d.exec), dir = memoPerson(d.director);   /* ลงนามช่อง หัวหน้าเจ้าหน้าที่พัสดุ */
@@ -4288,7 +4327,8 @@
       /* ภ.พิเศษ: วันที่ประกาศตั้งต้น = ครั้งล่าสุดที่ใส่ไว้ เฉพาะเมื่อใบราคากลางใน Template ยังเป็นฉบับเดิม (ฉบับใหม่ = ต้องใส่วันที่ใหม่) */
       ppNo:g.ppNo || '', ppDate:g.ppDate || '', ppAnn:g.ppAnn || (pick.ppAnn && (pick.ppSheet || '') === ppSheet() ? pick.ppAnn : ''), ppOther:g.ppOther || '', ppIssued:g.ppIssued || null, bkIssued:g.bkIssued || null,
       syNo:g.syNo || '', syDate:g.syDate || '', syCmd:g.syCmd || '', syCmdDate:g.syCmdDate || '', syIssued:g.syIssued || null,
-      spNo:g.spNo || '', spDate:g.spDate || '', spP1:g.spP1 || '', spP2:g.spP2 || '', spIssued:g.spIssued || null };
+      spNo:g.spNo || '', spDate:g.spDate || '', spP1:g.spP1 || '', spP2:g.spP2 || '', spIssued:g.spIssued || null,
+      puWhat:g.puWhat || '', puIssued:g.puIssued || {} };
   }
   /* เลข ขก.: ไม่เติมและไม่จองเลขให้ (พี่โอม 18 ธ.ค. 69 · ข้อ 2.76: เลขหนังสือกลุ่มงาน มีบันทึกอื่นแทรก ต้องเติมเอง) · ช่องเลขบนหน้าจอใช้จดเลขจริงไว้ค้นหา ไม่พิมพ์ลงเอกสาร
      OVER_BOOK เหลือไว้ให้ใบที่จองเลขไปแล้วก่อนเปลี่ยน (ทดสอบบน v4) ยังตรวจเลขซ้ำได้ */
@@ -4333,7 +4373,37 @@
       '<div class="table-note" id="memo-over-warn" style="margin:8px 0 0">' + overWarnHtml(d) + '</div>' +
       '<div class="table-tools" style="margin:10px 0 0"><button type="button" class="btn-solid" data-act="g-memo">ส่งออก ขก. (.docx)</button>' +
         '<button type="button" class="btn-solid" data-act="g-order">ส่งออกคำสั่งแต่งตั้ง (.docx)</button>' +
-        '<span class="table-note" style="margin:0">คำสั่งแต่งตั้ง: เลขที่และวันที่สั่งเว้นไว้เติมตอนผู้อำนวยการลงนาม</span></div>' + ppHtml(d) + syHtml(d) + (lv === 2 ? spHtml(d) : '');
+        '<span class="table-note" style="margin:0">คำสั่งแต่งตั้ง: เลขที่และวันที่สั่งเว้นไว้เติมตอนผู้อำนวยการลงนาม</span></div>' + ppHtml(d) + syHtml(d) + (lv === 2 ? spHtml(d) : '') + puHtml(d, lv);
+  }
+  /* ---- แบบแสดงความบริสุทธิ์ใจ: ใบของกรรมการแต่ละชุด (ท้ายชุดเกิน 100,000) และใบเลข ย. (ใต้ปุ่มส่งออก ย. ทุกวงเงิน) ---- */
+  function puSets(lv){ return lv === 2 ? ['ref', 'spec', 'buy'] : lv ? ['ref', 'spec'] : []; }
+  function puDone(x, s){ return x ? '✓ ' + s + 'ส่งออกแล้ว ' + isoShortTh(String(x.at || '').slice(0, 10)) + (x.by ? ' · ' + x.by : '') : ''; }
+  function puStaffWarn(d){ return (d.supHead ? [] : ['ยังไม่ได้เลือกหัวหน้าเจ้าหน้าที่พัสดุ']).concat(d.officer ? [] : ['ยังไม่ได้เลือกเจ้าหน้าที่พัสดุ']); }
+  function puOut(done, w){ return esc(done.filter(Boolean).join('   ')) + (w.length ? (done.filter(Boolean).length ? '<br>' : '') + '<b class="pt-up">' + w.map(esc).join(' · ') + '</b>' : ''); }
+  function puYOut(d){ var x = d.issued || {}, no = String(d.kNo || '').trim(); return !!no && [x.y, x.k].some(function(i){ return i && i.no === no; }); }
+  function puYWarnHtml(d){ return puOut([puDone((d.g.puIssued || {}).y, '')], puStaffWarn(d)); }
+  function puWarnHtml(d){
+    var g = d.g, sets = puSets(overLv(memoTotals(d)));
+    return puOut(sets.map(function(s){ return puDone((g.puIssued || {})[s], PU_SHORT[s] + ' '); }), puStaffWarn(d).concat(sets.filter(function(s){ return (g[s] || []).filter(Boolean).length < 3; }).map(function(s){ return 'กรรมการ' + PU_SHORT[s] + ' ยังไม่ครบ 3 คน (เลือกที่ส่วน ขก.)'; })));
+  }
+  function puHtml(d, lv){
+    var k = memoKindOf(memoDoc());
+    return '<div class="memo-step">' + ((d.inst ? 8 : 7) + (lv === 2 ? 1 : 0)) + '. แบบแสดงความบริสุทธิ์ใจ</div>' +
+      '<div class="table-tools"><label class="q-field">หัวเรื่อง <input class="q-in" data-gf="puWhat" value="' + esc(d.g.puWhat) + '" style="width:280px" placeholder="' + esc(puWhat({}, k)) + '"></label>' +
+        '<span class="table-note" style="margin:0">ต่อท้ายด้วย "จำนวน ' + d.lines.length + ' รายการ" · ชื่อมาจากกรรมการแต่ละชุดในส่วน ขก. และเจ้าหน้าที่พัสดุ 2 คนในขั้นที่ 1</span></div>' +
+      '<div class="table-note" id="memo-pu-warn" style="margin:8px 0 0">' + puWarnHtml(d) + '</div>' +
+      '<div class="table-tools" style="margin:10px 0 0">' + puSets(lv).map(function(s){ return '<button type="button" class="btn-solid" data-act="pu-' + s + '">ส่งออก: ' + PU_NAME[s] + ' (.docx)</button>'; }).join('') + '</div>';
+  }
+  function puExport(which){
+    var doc = memoDoc(), d = memoState.d; if(!doc || !d) return;
+    var k = memoKindOf(doc), g = d.g, isY = which === 'y', say = function(m){ memoState.msg = m; document.getElementById('memo-sum').innerHTML = memoSumHtml(); };
+    if(!isY && puSets(overLv(memoTotals(d))).indexOf(which) < 0) return;
+    if(isY && !puYOut(d) && !window.confirm('ยังไม่ได้ส่งออก ' + k.k + '. / ' + k.y + '. ' + d.kNo + ' จากโปรแกรม\nใบแสดงความบริสุทธิ์ใจอ้างเลขนี้ ส่งออกต่อเลยไหม?')) return;
+    var name = (isY ? 'ใบแสดงความบริสุทธิ์ใจ ' + k.y + memoPadNo(d.kNo).replace('/', '-') : 'แบบแสดงความบริสุทธิ์ใจ ' + PU_NAME[which] + ' ' + k.p + memoPadNo(d.pNo).replace('/', '-')) + ' ' + memoSafeName(doc, d) + '.docx', blob;
+    try{ blob = buildMemoPU(doc, d, which); }catch(err){ say('สร้างไฟล์ไม่สำเร็จ: ' + (err && err.message ? err.message : err)); return; }
+    saveBlob(blob, name);
+    g.puIssued = g.puIssued || {}; g.puIssued[which] = { at:new Date().toISOString(), by:SH.by || '' };
+    memoKeep(); say('ส่งออกแล้ว: ' + name); overDraw();
   }
   /* ---- สผ. (ตั้งแต่ 500,000): ราคาที่เสนอ / หลังต่อรอง รายรายการ · ข้อความ 2 ย่อหน้าแก้เองได้ ---- */
   function spWarnHtml(d){
@@ -4360,8 +4430,8 @@
           '<td class="mono" data-sp-amt="' + i + '">' + fmt2(spSum([l], spNew)) + '</td></tr>';
       }).join('') +
       '<tr><td colspan="4" style="text-align:right">รวมหลังต่อรอง</td><td class="mono" data-sp-amt="all"><b>' + fmt2(spSum(d.lines, spNew)) + '</b></td></tr></tbody></table></div>' +
-      '<div class="table-tools"><label class="q-field" style="flex:1">ย่อหน้าแรก (เว้น = ข้อความตาม ' + esc(k.k) + '.) <textarea class="q-in" data-gf="spP1" rows="3" style="width:100%;min-width:320px" placeholder="' + esc(spP1(doc, Object.assign({}, d, { g:{} }), k)) + '">' + esc(g.spP1) + '</textarea></label></div>' +
-      '<div class="table-tools"><label class="q-field" style="flex:1">ผลการต่อรอง (เว้น = ข้อความตามราคาหลังต่อรอง) <textarea class="q-in" data-gf="spP2" rows="2" style="width:100%;min-width:320px" placeholder="' + esc(spP2(Object.assign({}, d, { g:{} }))) + '">' + esc(g.spP2) + '</textarea></label></div>' +
+      '<div class="table-tools"><label class="q-field" style="flex:1;flex-wrap:wrap;min-width:0">ย่อหน้าแรก (เว้น = ข้อความตาม ' + esc(k.k) + '.) <textarea class="q-in" data-gf="spP1" rows="3" style="width:100%;min-width:0" placeholder="' + esc(spP1(doc, Object.assign({}, d, { g:{} }), k)) + '">' + esc(g.spP1) + '</textarea></label></div>' +
+      '<div class="table-tools"><label class="q-field" style="flex:1;flex-wrap:wrap;min-width:0">ผลการต่อรอง (เว้น = ข้อความตามราคาหลังต่อรอง) <textarea class="q-in" data-gf="spP2" rows="2" style="width:100%;min-width:0" placeholder="' + esc(spP2(Object.assign({}, d, { g:{} }))) + '">' + esc(g.spP2) + '</textarea></label></div>' +
       '<div class="table-note" id="memo-sp-warn" style="margin:8px 0 0">' + spWarnHtml(d) + '</div>' +
       '<div class="table-tools" style="margin:10px 0 0"><button type="button" class="btn-solid" data-act="g-sp">ส่งออก สผ. (.docx)</button></div>';
   }
@@ -4421,7 +4491,7 @@
             (o.recv ? '<br><small>PO_inven: รับของ ' + isoShortTh(o.recv) + ' (ไม่ใช่วันที่ใบสั่งซื้อ)</small>' : '') : '–') + '</td></tr>';
       }).join('') +
       '<tr><td colspan="3" style="text-align:right">ราคากลางรวม</td><td class="mono"><b>' + fmt2(ppSum(d.lines)) + '</b></td><td></td></tr></tbody></table></div>' +
-      (anyNone ? '<div class="table-tools"><label class="q-field" style="flex:1">ที่มาของราคา (รายการที่ไม่มีราคากลางและราคาซื้อครั้งหลังสุด) <input class="q-in" data-gf="ppOther" value="' + esc(g.ppOther) + '" style="width:100%;min-width:320px" placeholder="พิมพ์ข้อความที่จะพิมพ์ลง ภ.พิเศษ และ บก.06"></label></div>' : '') +
+      (anyNone ? '<div class="table-tools"><label class="q-field" style="flex:1;flex-wrap:wrap;min-width:0">ที่มาของราคา (รายการที่ไม่มีราคากลางและราคาซื้อครั้งหลังสุด) <input class="q-in" data-gf="ppOther" value="' + esc(g.ppOther) + '" style="width:100%;min-width:0" placeholder="พิมพ์ข้อความที่จะพิมพ์ลง ภ.พิเศษ และ บก.06"></label></div>' : '') +
       '<div class="table-note" id="memo-pp-warn" style="margin:8px 0 0">' + ppWarnHtml(d) + '</div>' +
       '<div class="table-tools" style="margin:10px 0 0"><button type="button" class="btn-solid" data-act="g-pp">ส่งออก ภ.พิเศษ (.docx)</button>' +
         '<button type="button" class="btn-solid" data-act="g-bk">ส่งออก บก.06 (.docx)</button>' +
@@ -4429,9 +4499,10 @@
   }
   function overDraw(force){
     var el = document.getElementById('memo-over'), d = memoState.d; if(!el || !d) return;
+    var py = document.getElementById('memo-puy-warn'); if(py) py.innerHTML = puYWarnHtml(d);
     var key = [overLv(memoTotals(d)), d.lines.length, !!d.inst, d.pNo, d.lines.map(function(l){ return [l.id, l.name, l.qty, l.price, l.ref, l.last].join('~'); }).join('^')].join('|');
     if(force || el.getAttribute('data-key') !== key){ el.innerHTML = overHtml(d); el.setAttribute('data-key', key); }
-    else { var w = document.getElementById('memo-over-warn'); if(w) w.innerHTML = overWarnHtml(d); w = document.getElementById('memo-pp-warn'); if(w) w.innerHTML = ppWarnHtml(d); w = document.getElementById('memo-sy-warn'); if(w) w.innerHTML = syWarnHtml(d);
+    else { var w = document.getElementById('memo-over-warn'); if(w) w.innerHTML = overWarnHtml(d); w = document.getElementById('memo-pp-warn'); if(w) w.innerHTML = ppWarnHtml(d); w = document.getElementById('memo-sy-warn'); if(w) w.innerHTML = syWarnHtml(d); w = document.getElementById('memo-pu-warn'); if(w) w.innerHTML = puWarnHtml(d);
       w = document.getElementById('memo-sp-warn'); if(w){ w.innerHTML = spWarnHtml(d);
         [].forEach.call(el.querySelectorAll('[data-sp-amt]'), function(c){ var a = c.getAttribute('data-sp-amt'); c.innerHTML = a === 'all' ? '<b>' + fmt2(spSum(d.lines, spNew)) + '</b>' : fmt2(spSum([d.lines[+a]], spNew)); });
         [].forEach.call(el.querySelectorAll('textarea[data-gf="spP2"]'), function(c){ c.placeholder = spP2(Object.assign({}, d, { g:{} })); }); } }
@@ -4826,6 +4897,7 @@
         '<button type="button" class="btn-solid" data-act="exp-k">ส่งออก ' + k.k + '. (.docx)</button>' +
         '<button type="button" class="btn-solid" data-act="exp-y">ส่งออก ' + k.y + '. ' + (d.yForm === 'gov' ? 'ใบสั่งซื้อ + หนังสือนำส่ง' : 'หนังสือสั่งซื้อ') + ' (.docx)</button>' +
         '<button type="button" class="btn-ghost" data-act="reset-lines">ดึงรายการจากใบเสนอราคาใหม่</button></div>' +
+      '<div class="table-tools" style="margin:8px 0 0"><button type="button" class="btn-ghost" data-act="pu-y">ส่งออกใบแสดงความบริสุทธิ์ใจ (อ้างเลข ' + k.y + '.) (.docx)</button><span class="table-note" id="memo-puy-warn" style="margin:0"></span></div>' +
       (d.inst ? instHtml(k, d) : '') + '<div id="memo-over"></div>';
     overDraw(true);
     Array.prototype.forEach.call(box.querySelectorAll("[data-keep]"), function(el){ var v = keep[el.getAttribute("data-keep")]; if(v){ el.scrollLeft = v[0]; el.scrollTop = v[1]; } });
@@ -4955,6 +5027,7 @@
       else if(act === 'exp-c') memoExportCall(Number(b.getAttribute('data-ci')));
       else if(act === 'exp-sy') memoExportSy();
       else if(act === 'g-copy'){ var gg = memoState.d.g; gg.spec = gg.ref.slice(); gg.buy = gg.ref.slice(); memoKeep(); overDraw(true); }
+      else if(/^pu-/.test(act)) puExport(act.slice(3));
       else if(act === 'g-memo' || act === 'g-order' || act === 'g-pp' || act === 'g-bk' || act === 'g-sy' || act === 'g-sp') overExport(act.slice(2));
       else if(act === 'call-add'){ memoState.d.calls.push(instNewCall(memoState.d)); memoKeep(); renderMemo(); }
       else if(act === 'call-del'){
@@ -7829,6 +7902,10 @@
       'memo-p':   { page:'memo', act:function(){ memoGo('[data-f="pNo"]'); } },
       'memo-k':   { page:'memo', act:function(){ memoGo('[data-f="kNo"]'); } },
       'memo-y':   { page:'memo', act:function(){ memoGo('[data-act="exp-y"]'); } },
+      /* ชุดเกิน 100,000: อยู่ท้ายหน้าออกบันทึก ขึ้นเองเมื่อวงเงินถึง · ใบที่เปิดอยู่วงเงินไม่ถึง = บอกเหตุผล */
+      'memo-over':{ page:'memo', act:function(){
+        if(memoState.d && !$('memo-box').hidden && !overLv(memoTotals(memoState.d))){ memoState.msg = 'ใบนี้วงเงินไม่ถึง 100,000 บาท จึงไม่มีชุดเอกสารเกิน 100,000'; $('memo-sum').innerHTML = memoSumHtml(); memoGo('#memo-sum'); return; }
+        memoGo('#memo-over .memo-step'); } },
       ry:         { page:'ry' },
       cr:         { page:'ry', act:function(){ goTo($('cr-panel')); } },
       egp:        { page:'egp', act:function(){ focusQuiet($('egp-q')); } },
