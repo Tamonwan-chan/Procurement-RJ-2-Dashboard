@@ -3472,7 +3472,7 @@
     /* กรอบยึดล่างซ้ายของหน้า (ท้ายหนังสือนำส่ง ย. หน่วยงานรัฐ #64) · ย่อหน้าติดกันที่ใช้กรอบเดียวกัน Word รวมเป็นกรอบเดียว */
     if(o.frameBottom) pp += '<w:framePr w:w="' + o.frameBottom + '" w:wrap="around" w:vAnchor="margin" w:hAnchor="margin" w:xAlign="left" w:yAlign="bottom"/>';
     if(o.tabs) pp += '<w:tabs>' + o.tabs.map(function(t){ return '<w:tab w:val="' + t[0] + '" w:pos="' + t[1] + '"/>'; }).join('') + '</w:tabs>';
-    pp += '<w:spacing w:before="' + (o.before || 0) + '" w:after="' + (o.after || 0) + '"/>';
+    pp += '<w:spacing w:before="' + (o.before || 0) + '" w:after="' + (o.after || 0) + '"' + (o.line ? ' w:line="' + o.line + '" w:lineRule="exact"' : '') + '/>';
     if(o.left || o.right || o.first || o.hang) pp += '<w:ind' + (o.left ? ' w:left="' + o.left + '"' : '') + (o.right ? ' w:right="' + o.right + '"' : '') + (o.first ? ' w:firstLine="' + o.first + '"' : '') + (o.hang ? ' w:hanging="' + o.hang + '"' : '') + '/>';
     if(o.jc) pp += '<w:jc w:val="' + o.jc + '"/>';
     return '<w:p><w:pPr>' + pp + '</w:pPr>' + runs + '</w:p>';
@@ -3661,7 +3661,18 @@
     return w * sz * 10;                                   /* sz = half-points → 1 em = sz × 10 twips */
   }
   function linesTw(text, w, sz){
-    return String(text == null ? '' : text).split('\n').reduce(function(a, part){ return a + Math.max(1, Math.ceil(textTw(part, sz) / Math.max(200, w - 114))); }, 0);
+    var W = Math.max(200, w - 114);
+    return String(text == null ? '' : text).split('\n').reduce(function(a, part){
+      /* คำอังกฤษไม่ตัดกลางคำ (ยาวเกินช่องจึงตัด) ช่องแคบจึงใช้บรรทัดมากกว่าความกว้างรวม ÷ ช่อง: เดิมนับน้อยไป แถวท้ายตารางตกไปหน้าถัดไป (#83) */
+      var ln = 1, x = 0;
+      part.split(' ').forEach(function(s){
+        var ww = textTw(s, sz), th = /[\u0E00-\u0E7F]/.test(s);
+        if(x > 0 && !th && x + ww > W){ ln++; x = 0; }
+        x += ww; if(x > W){ ln += Math.ceil(x / W) - 1; x = x % W; }
+        x += textTw(' ', sz);
+      });
+      return a + Math.max(ln, Math.ceil(textTw(part, sz) / W));
+    }, 0);
   }
   /* คอลัมน์ตัวเลข (num) กว้างพอให้ค่าที่ยาวที่สุดอยู่บรรทัดเดียว โดยยืมความกว้างจากคอลัมน์รายการ (flex) */
   function fitCols(cols, rows, sz){
@@ -3769,9 +3780,9 @@
     function w(s){ return textTw(s, 32) * 0.82; }
     function wr(r, i, gap){ return textTw('ตำแหน่ง' + gap + r.pos, 32) * 0.8 + textTw(ROLE[i], 32) * 0.8; }
     var nameW = Math.max.apply(null, rows.map(function(r){ return w(r.a); })) + 200;
-    var left = Math.max(0, Math.min(pre ? 1692 : 1418, Math.floor(MEMO_TEXT_W - (pre ? 260 : 0) - nameW - Math.max.apply(null, rows.map(function(r, i){ return wr(r, i, ' '); })))));
+    var left = Math.max(0, Math.min(pre ? 1692 : 1418, Math.floor(MEMO_TEXT_W - (pre ? 260 : 150) - nameW - Math.max.apply(null, rows.map(function(r, i){ return wr(r, i, ' '); })))));
     return rows.map(function(r, i){
-      var gap = left + nameW + wr(r, i, '    ') <= MEMO_TEXT_W ? '    ' : ' ';           /* ช่องว่างหลัง "ตำแหน่ง" 4 เคาะ ถ้าบรรทัดนั้นไม่พอเหลือ 1 (แบบที่พี่โอมพิมพ์) */
+      var gap = left + nameW + wr(r, i, '    ') + 250 <= MEMO_TEXT_W ? '    ' : ' ';           /* ช่องว่างหลัง "ตำแหน่ง" 4 เคาะ ถ้าบรรทัดนั้นไม่พอเหลือ 1 (แบบที่พี่โอมพิมพ์) */
       return wPara(wRun(r.a + '\tตำแหน่ง' + gap + r.pos + '\t' + ROLE[i]), { left:left, tabs:[['left', Math.round(left + nameW)], ['right', MEMO_TEXT_W]] });
     }).join('');
   }
@@ -3779,15 +3790,38 @@
     return (label ? 'ลงชื่อ.................................(' + label + ')\n' : '\n\n') + '(' + (p ? p.name : '...............................................') + ')\n' + memoSign(p);
   }
 
+  /* ภย. ตั้งแต่ 500,000 หน้า 2 (พี่โอมส่ง ภย.0679/2569 "ซื้อแบบ ค" 29 ธ.ค. 69 · ข้อ 2.93 · #68): กำหนดส่งมอบ + เหตุผลมาตรา 56 (2) (ค) แล้วเสนอแต่งตั้งกรรมการทุกชุด
+     ชุดเดียวกับที่เลือกในส่วน ขก. · ราคากลางกับคุณลักษณะเป็นคนชุดเดียวกัน = พิมพ์รวมเป็นรายชื่อเดียวตามตัวอย่าง ต่างกัน = แยก 2 ชุด
+     เหตุผล "ผู้จำหน่ายแต่เพียงผู้เดียว" เป็นข้อเท็จจริงของแต่ละใบ จึงมีช่องให้แก้ (g.pWhy) */
+  function memoPWhy(doc, d, k){
+    return (d.inst ? instText(d) : 'กำหนดส่งมอบภายใน ' + (d.days || 5) + ' วันทำการหลังจากผู้ขายได้รับใบสั่งซื้อ') + ' ด้วยจัดซื้อโดยวิธีเฉพาะเจาะจง มาตรา 56 (2) (ค) เนื่องจากเป็น' + k.what +
+      'ที่มีผู้ประกอบการซึ่งมีคุณสมบัติโดยตรงเพียงรายเดียวหรือการจัดซื้อจัดจ้างพัสดุจากผู้ประกอบการซึ่งเป็นตัวแทนจำหน่ายหรือตัวแทนผู้ให้บริการโดยชอบด้วยกฎหมายเพียงรายเดียวในประเทศไทย' +
+      'และไม่มีพัสดุอื่นที่จะใช้ทดแทนได้ และมี' + memoBuyFrom(doc, d) + ' เป็นผู้จำหน่ายแต่เพียงผู้เดียวในประเทศไทย';
+  }
+  function memoPBig(doc, d, k){
+    var g = d.g || {}, I = { first:1418, jc:'thaiDistribute' }, H = { left:1418, before:60, keep:1 };
+    var same = (g.ref || []).join('|') === (g.spec || []).join('|'), REF = 'คณะกรรมการกำหนดราคากลาง (ราคาอ้างอิง)', SPEC = 'คณะกรรมการกำหนดคุณลักษณะ', IN5 = ' (ภายใน 5 วันทำการ) ประกอบด้วย';
+    function set(x){ return memoCommittee({ committee:g[x] || [] }); }
+    return wPara(wRun(String(g.pWhy || '').trim() || memoPWhy(doc, d, k)), { first:1418, jc:'thaiDistribute', pageBreak:true }) +
+      wPara(wRun('พร้อมทั้งขอเสนอแต่งตั้ง' + REF + ' และ' + SPEC + ' คณะกรรมการซื้อโดยวิธีเฉพาะเจาะจง และคณะกรรมการตรวจรับพัสดุ ดังต่อไปนี้'), I) +
+      (same ? wPara(wRun(REF + ' และ' + SPEC + IN5), { first:1418, before:60, jc:'thaiDistribute', keep:1 }) + set('ref')
+        : wPara(wRun(REF + IN5), H) + set('ref') + wPara(wRun(SPEC + IN5), H) + set('spec')) +
+      wPara(wRun('คณะกรรมการซื้อโดยวิธีเฉพาะเจาะจง ประกอบด้วย'), H) + set('buy') +
+      wPara(wRun('คณะกรรมการตรวจรับพัสดุ (ภายใน ' + (d.days || 5) + ' วันทำการ) ประกอบด้วย'), H);
+  }
   function buildMemoP(doc, d){
     var k = memoKindOf(doc), t = memoTotals(d), head = memoPerson(d.head), fy = memoFY(d.pDate), I = { first:1418, jc:'thaiDistribute' };
-    var body = memoHead(memoSet.org.lineP, k.p + '.' + d.pNo, memoDateTh(d.pDate), k.subjP) +
-      wPara(wRun('ตามหนังสือ' + memoSet.org.hosp + ' ' + (d.planRef || '…………………………') + ' โดยกลุ่มงานเภสัชกรรมได้รับการอนุมัติจัดสรรตามแผนการใช้จ่ายเงินบำรุงฯ ประจำปีงบประมาณ ' + fy +
+    var big = overLv(t) === 2, T1 = 'ตามหนังสือ' + memoSet.org.hosp + ' ' + (d.planRef || '…………………………') + ' โดยกลุ่มงานเภสัชกรรมได้รับการอนุมัติจัดสรรตามแผนการใช้จ่ายเงินบำรุงฯ ประจำปีงบประมาณ ' + fy +
         ' กลุ่มงานเภสัชกรรมมีความประสงค์ขอซื้อ' + k.what + ' จำนวน ' + d.lines.length + ' รายการ วงเงิน ' + fmt2(t.total) + ' บาท (' + bahtText(t.total) + ') เพื่อใช้ในการรักษาผู้ป่วยของ ' + doc.company +
-        ' ดังมีรายการต่อไปนี้ ตามขอใบเสนอราคาเลขที่ ' + String(doc.no).toLowerCase()), { first:1418, jc:'thaiDistribute', after:120 }) +
-      memoItemTable(d, k, t) +
+        ' ดังมีรายการต่อไปนี้ ตามขอใบเสนอราคาเลขที่ ' + String(doc.no).toLowerCase();
+    /* หน้าแรกของใบตั้งแต่ 500,000: ตารางยาวถึงท้ายหน้าแบบ ขย. · พื้นที่ก่อนตาราง = ของ ขย. (9 บรรทัด) ปรับตามจำนวนบรรทัดของย่อหน้าแรก */
+    var top = big ? MEMO_K_TOP + (Math.ceil((textTw(T1, 32) * 0.92 + 1418) / 9026) - 9) * 363 : null;
+    var body = memoHead(memoSet.org.lineP, k.p + '.' + d.pNo, memoDateTh(d.pDate), k.subjP) +
+      wPara(wRun(T1), { first:1418, jc:'thaiDistribute', after:120 }) +
+      memoItemTable(d, k, t, top) +
+      (big ? memoPBig(doc, d, k) :
       wPara(wRun('รายละเอียดตามเอกสารที่แนบมา ' + (d.inst ? instText(d) + ' ' : '') + 'ทั้งนี้ขอเสนอแต่งตั้งคณะกรรมการ ดังต่อไปนี้'), { first:1418, before:120, jc:'thaiDistribute' }) +   /* ส่งมอบเป็นงวด: ตาม ภย.0020 (#60) */
-      wPara(wRun('คณะกรรมการตรวจรับพัสดุ (ภายใน ' + (d.days || 5) + ' วันทำการ) ประกอบด้วย'), I) +
+      wPara(wRun('คณะกรรมการตรวจรับพัสดุ (ภายใน ' + (d.days || 5) + ' วันทำการ) ประกอบด้วย'), I)) +
       memoCommittee(d) +
       wPara(wRun('จึงเรียนมาเพื่อโปรดพิจารณา และดำเนินการต่อไปด้วย จะเป็นพระคุณ'), { first:1418, before:120 }) +
       wPara(wRun('\t(' + (head ? head.name : '...............................................') + ')'), { tabs:[['center', 6400]], before:720 }) +
@@ -4078,6 +4112,17 @@
     var off = memoPerson(d.officer), head = memoPerson(d.supHead), ex = memoPerson(d.exec), dir = memoPerson(d.director);   /* ลงนามช่อง หัวหน้าเจ้าหน้าที่พัสดุ */
     /* ข้อ 1–8 ตาม ขย.0450 ของพี่โอม: เลขเริ่มที่ 1 tab บรรทัดถัดไปชิดขอบซ้าย (พี่โอมเขียนแก้ 4 พ.ย. 69) */
     var NUM = { first:720, jc:'thaiDistribute' };
+    /* ตั้งแต่ 500,000 (พี่โอมแก้ไฟล์ ขย.0103/2570 ส่งมา 29 ธ.ค. 69 · ข้อ 2.93 · #68): ข้อ 6 อ้าง (ค) · ข้อ 8 เอกสารประกอบหนังสือเชิญชวน + คณะกรรมการซื้อ (ชุดที่ 3 ใน ขก.) ·
+       ย่อหน้าปิดท้ายสั้นลง · ขอบบน 851 ล่าง 567 ให้ข้อ 3–8 กับลายเซ็นอยู่หน้าเดียว · หลายรายการ = บอกจำนวนรายการแทนชื่อยา (ค่าตั้งต้นข้อ 103) */
+    var big = overLv(t) === 2, u0 = n === 1 && (d.lines[0].unit || ''), inv = 'เอกสารประกอบหนังสือเชิญชวนและหนังสือเชิญชวนซื้อ' + k.what;
+    var T3 = '3. ราคากลางของพัสดุที่จะซื้อ จำนวน ' + fmt2(t.ref) + ' บาท (' + bahtText(t.ref) + ')',
+      T4 = '4. วงเงิน จำนวน ' + fmt2(t.total) + ' บาท (' + bahtText(t.total) + ') ' + (d.fund === 'budget' ? 'ด้วยเงินงบประมาณ' : 'เงินบำรุง' + memoSet.org.hosp) + ' ปีงบประมาณ ' + fy,
+      T5 = d.inst ? '5. กำหนดเวลา ' + instText(d) : '5. กำหนดเวลาที่ต้องการใช้พัสดุ ' + (d.days || 5) + ' วันทำการ โดยนับถัดจากวันที่ผู้ขายได้รับหนังสือสั่งซื้อ',   /* ส่งมอบเป็นงวด: ตาม ขย.0173 (#60) */
+      T8 = big ? ['รายละเอียดคุณลักษณะเฉพาะของ' + k.what + inv,
+        (n === 1 ? d.lines[0].name + ' จำนวน ' + memoQty(d.lines[0].qty, u0) : k.what + ' จำนวน ' + n + ' รายการ') + ' โดยวิธีเฉพาะเจาะจงเห็นควรรายละเอียดคุณลักษณะเฉพาะของ' + k.what + inv + 'ส่งให้ผู้ประกอบการผ่านทางระบบจัดซื้อจัดจ้างภาครัฐด้วยอิเล็กทรอนิกส์ (e-GP)'] : [];
+    /* ช่องว่างก่อนลงนาม: ข้อความ 5 ย่อหน้านี้ในตัวอย่างรวม 9 บรรทัด เกินกว่านั้นลดช่องว่างลง ให้ลงนามอยู่หน้าเดียวกัน */
+    var more = [T3, T4, T5].concat(T8).reduce(function(a, s){ return a + Math.ceil((textTw(s, 32) * 0.83 + 720) / 9026); }, 0) - 9;
+    var gap = big ? { line:Math.max(40, 363 - Math.max(0, Math.round((more * 363 - 440) / 2))) } : { before:240 };
     var body = memoHead(memoSet.org.lineK, k.k + '.' + d.kNo, memoDateTh(d.kDate), k.subjK, 'หมวดค่าวัสดุ') +
       wPara(wRun('ด้วยได้รับแจ้งจาก กลุ่มงานเภสัชกรรมเพื่อให้ดำเนินการซื้อ' + k.what + ' จำนวน ' + n + ' รายการ กลุ่มงานเภสัชกรรมได้พิจารณาแล้วความตามพระราชบัญญัติการจัดซื้อจัดจ้างและการบริหารพัสดุภาครัฐ พ.ศ. 2560 ' +
         'และระเบียบกระทรวงการคลังว่าด้วยการจัดซื้อจัดจ้างและการบริหารพัสดุภาครัฐ พ.ศ. 2560 รายงานขอซื้อขอจ้าง ข้อ ๒๒ กำหนดให้การซื้อหรือจ้างแต่ละวิธี นอกจากการซื้อที่ดินหรือสิ่งปลูกสร้าง ' +
@@ -4085,33 +4130,38 @@
       wPara(wRun('1. เหตุผลและความจำเป็นที่ต้องจัดซื้อ' + k.what + ' ' + k.need), NUM) +
       wPara(wRun('2. รายละเอียดหรือคุณลักษณะของพัสดุที่จะซื้อ' + k.what + ' จำนวน ' + n + ' รายการ'), NUM) +
       wPara(wRun('ซื้อจาก ' + memoBuyFrom(doc, d)), { left:960, after:120 }) +          /* ตรงกับข้อความหลัง "2. " (พี่โอมแก้แบบ ขว.0002 18 พ.ย. 69 · #54) */
-      memoItemTable(d, k, t, MEMO_K_TOP) +
+      memoItemTable(d, k, t, MEMO_K_TOP - (big ? 985 : 0)) +
       /* ข้อ 3–4 อยู่คนละหน้ากับตาราง (หมายเหตุพี่โอมใน ขย.0450) */
-      wPara(wRun('3. ราคากลางของพัสดุที่จะซื้อ จำนวน ' + fmt2(t.ref) + ' บาท (' + bahtText(t.ref) + ')'), { first:720, jc:'thaiDistribute', pageBreak:true }) +
+      wPara(wRun(T3), { first:720, jc:'thaiDistribute', pageBreak:true }) +
       /* แหล่งเงิน (พี่โอมตอบข้อ 44 · 25 พ.ย. 69): งบประมาณ = "ด้วยเงินงบประมาณ ปีงบประมาณ 2569" ตามภาพ ขย. ของพี่โอม · ย. / ยว. ไม่มีข้อความแหล่งเงิน */
-      wPara(wRun('4. วงเงิน จำนวน ' + fmt2(t.total) + ' บาท (' + bahtText(t.total) + ') ' + (d.fund === 'budget' ? 'ด้วยเงินงบประมาณ' : 'เงินบำรุง' + memoSet.org.hosp) + ' ปีงบประมาณ ' + fy), NUM) +
-      wPara(wRun(d.inst ? '5. กำหนดเวลา ' + instText(d) : '5. กำหนดเวลาที่ต้องการใช้พัสดุ ' + (d.days || 5) + ' วันทำการ โดยนับถัดจากวันที่ผู้ขายได้รับหนังสือสั่งซื้อ'), NUM) +   /* ส่งมอบเป็นงวด: ตาม ขย.0173 (#60) */
-      wPara(wRun('6. วิธีจะซื้อโดยเฉพาะเจาะจง ตามความในมาตรา ๕๖(๒)(ข) แห่งพระราชบัญญัติการจัดซื้อจัดจ้างและการบริหารพัสดุภาครัฐ พ.ศ. ๒๕๖๐ และกฎกระทรวงกำหนดวงเงินการจัดซื้อจัดจ้างพัสดุโดยวิธีเฉพาะเจาะจง ' +
+      wPara(wRun(T4), NUM) +
+      wPara(wRun(T5), NUM) +
+      wPara(wRun('6. วิธีจะซื้อโดยเฉพาะเจาะจง ตามความในมาตรา ๕๖(๒)(' + (big ? 'ค' : 'ข') + ') แห่งพระราชบัญญัติการจัดซื้อจัดจ้างและการบริหารพัสดุภาครัฐ พ.ศ. ๒๕๖๐ และกฎกระทรวงกำหนดวงเงินการจัดซื้อจัดจ้างพัสดุโดยวิธีเฉพาะเจาะจง ' +
         'วงเงินการจัดซื้อจัดจ้างที่ไม่ทำข้อตกลงเป็นหนังสือ และวงเงินการจัดซื้อจัดจ้างในการแต่งตั้งผู้ตรวจรับพัสดุ พ.ศ.2560 เมื่อวันที่ 23 สิงหาคม 2560 ข้อ 1 การจัดซื้อจัดจ้างสินค้า งานบริการ หรืองานก่อสร้างที่มีการผลิต ' +
         'จำหน่าย ก่อสร้าง หรือให้บริการทั่วไป และมีวงเงินในการจัดซื้อจัดจ้างครั้งหนึ่งไม่เกิน 500,000 บาท ให้ใช้วิธีเฉพาะเจาะจง'), NUM) +
       wPara(wRun('7. หลักเกณฑ์การพิจารณาคัดเลือกข้อเสนอใช้เกณฑ์ราคาในการคัดเลือก'), NUM) +
-      wPara(wRun('8. ขออนุมัติแต่งตั้งคณะกรรมการตรวจรับพัสดุ ดังต่อไปนี้'), NUM) +
-      wPara(wRun('คณะกรรมการตรวจรับพัสดุ ประกอบด้วย'), { left:1418 }) +
+      (big ? wPara(wRun('8. เอกสารประกอบหนังสือเชิญชวน'), NUM) +
+        T8.map(function(s){ return wPara(wRun(s), NUM); }).join('') +
+        wPara(wRun('คณะกรรมการซื้อโดยวิธีเฉพาะเจาะจง ประกอบด้วย'), { left:1418 }) +
+        memoCommittee({ committee:(d.g || {}).buy || [] }) +
+        wPara(wRun('ขออนุมัติแต่งตั้งคณะกรรมการตรวจรับพัสดุ ดังต่อไปนี้'), { left:1418 })
+      : wPara(wRun('8. ขออนุมัติแต่งตั้งคณะกรรมการตรวจรับพัสดุ ดังต่อไปนี้'), NUM) +
+        wPara(wRun('คณะกรรมการตรวจรับพัสดุ ประกอบด้วย'), { left:1418 })) +
       memoCommittee(d) +
-      wPara(wRun('จึงเรียนมาเพื่อโปรดพิจารณา หากเห็นชอบขอได้โปรดอนุมัติให้ดำเนินการจัดซื้อตามรายละเอียดในรายงานขอซื้อดังกล่าวข้างต้นพร้อมลงนามในหนังสือสั่งซื้อตามที่แนบมาพร้อมนี้ด้วย จะเป็นพระคุณ'), { first:720, before:120, jc:'thaiDistribute' }) +
-      wPara('', { before:240 }) +
+      wPara(wRun('จึงเรียนมาเพื่อโปรดพิจารณา ' + (big ? '' : 'หากเห็นชอบขอได้โปรดอนุมัติ') + 'ให้ดำเนินการจัดซื้อตามรายละเอียดในรายงานขอซื้อดังกล่าวข้างต้นพร้อมลงนามในหนังสือสั่งซื้อตามที่แนบมาพร้อมนี้ด้วย จะเป็นพระคุณ'), { first:720, before:120, jc:'thaiDistribute' }) +
+      wPara('', gap) +
       /* ลงชื่อฝั่งซ้ายชิดขอบ ชื่อ / ตำแหน่งอยู่กลางบรรทัดลงชื่อ ตามตัวอย่าง (พี่โอมเขียนแก้ 4 พ.ย. 69) */
       /* ฝั่งขวา: บรรทัดลงชื่ออยู่กลางช่อง ชื่อ / ตำแหน่งอยู่กลางเส้นจุดแบบฝั่งซ้าย (พี่โอมแก้แบบ ขว.0002 18 พ.ย. 69 · #54) */
       wTable([{ cells:[{ t:memoSignBlock(off, 'เจ้าหน้าที่พัสดุ').replace(/\n/g, '\n\t'), jc:'left', tabs:[['center', 1737]] },
         { xml:(function(sb){ return wPara(wRun(sb[0]), { jc:'center' }) + wPara(wRun('\t' + sb.slice(1).map(function(s){ return s.trim(); }).join('\n\t')), { tabs:[['center', 1737]] }); })(memoSignBlock(head, 'หัวหน้าเจ้าหน้าที่พัสดุ').split('\n')) }] }],
         [{ w:4513, jc:'center' }, { w:4513, jc:'center' }], { noBorder:true }) +
-      wPara('', { before:240 }) +
+      wPara('', gap) +
       wTable([{ cells:[
-        { t:'เรียน ผู้อำนวยการ' + memoSet.org.hosp + '\nเพื่อโปรดพิจารณาอนุมัติ และลงนามในหนังสือสั่งซื้อ\nที่แนบมาพร้อมนี้ด้วย จะเป็นพระคุณ\n\n\n(' + (ex ? ex.name : '...............................................') + ')\n' + memoSign(ex), jc:'left' },
+        { t:'เรียน ผู้อำนวยการ' + memoSet.org.hosp + '\nเพื่อโปรดพิจารณาอนุมัติ และลงนามในหนังสือสั่งซื้อ\nที่แนบมาพร้อมนี้ด้วย จะเป็นพระคุณ' + (big ? '\n\n(' : '\n\n\n(') + (ex ? ex.name : '...............................................') + ')\n' + memoSign(ex), jc:'left' },
         /* บรรทัด "ลงนาม…" ตรงกับบรรทัดตำแหน่งผู้บริหาร (บรรทัดที่ 7 ของช่องซ้าย) — พี่โอม 30 ต.ค. 69 */
-        { t:'อนุมัติลงนามแล้ว\n\n\n\n\n\nลงนาม.................................................\n(' + (dir ? dir.name : '...............................................') + ')\n' + (memoSign(dir) || 'ผู้อำนวยการ' + memoSet.org.hosp) }] }],
+        { t:'อนุมัติลงนามแล้ว\n' + (big ? '' : '\n') + '\n\n\n\nลงนาม.................................................\n(' + (dir ? dir.name : '...............................................') + ')\n' + (memoSign(dir) || 'ผู้อำนวยการ' + memoSet.org.hosp) }] }],
         [{ w:4513 }, { w:4513, jc:'center' }], { noBorder:true, top:true });
-    return docxBlob(body, memoSet.garuda);
+    return docxBlob(body, memoSet.garuda, big ? { top:851, right:1440, bottom:567, left:1440 } : null);
   }
   function memoPackShort(l){
     var s = String(l.pack || '').trim(), m = /^1\s+(\S+)\s*\((.+)\)$/.exec(s);
@@ -4328,7 +4378,7 @@
       ppNo:g.ppNo || '', ppDate:g.ppDate || '', ppAnn:g.ppAnn || (pick.ppAnn && (pick.ppSheet || '') === ppSheet() ? pick.ppAnn : ''), ppOther:g.ppOther || '', ppIssued:g.ppIssued || null, bkIssued:g.bkIssued || null,
       syNo:g.syNo || '', syDate:g.syDate || '', syCmd:g.syCmd || '', syCmdDate:g.syCmdDate || '', syIssued:g.syIssued || null,
       spNo:g.spNo || '', spDate:g.spDate || '', spP1:g.spP1 || '', spP2:g.spP2 || '', spIssued:g.spIssued || null,
-      puWhat:g.puWhat || '', puIssued:g.puIssued || {} };
+      puWhat:g.puWhat || '', pWhy:g.pWhy || '', puIssued:g.puIssued || {} };
   }
   /* เลข ขก.: ไม่เติมและไม่จองเลขให้ (พี่โอม 18 ธ.ค. 69 · ข้อ 2.76: เลขหนังสือกลุ่มงาน มีบันทึกอื่นแทรก ต้องเติมเอง) · ช่องเลขบนหน้าจอใช้จดเลขจริงไว้ค้นหา ไม่พิมพ์ลงเอกสาร
      OVER_BOOK เหลือไว้ให้ใบที่จองเลขไปแล้วก่อนเปลี่ยน (ทดสอบบน v4) ยังตรวจเลขซ้ำได้ */
@@ -4370,6 +4420,8 @@
           return '<label class="q-field">' + (i ? 'กรรมการ' : 'ประธานกรรมการ') + ' <select class="search field-select" data-gw="' + x[0] + '.' + i + '" aria-label="' + x[1] + ' คนที่ ' + (i + 1) + '">' + opts(id) + '</select></label>'; }).join('') +
           (si ? '' : '<button type="button" class="btn-ghost" data-act="g-copy">ใช้ชุดนี้กับทุกคณะ</button>') + '</div>';
       }).join('') +
+      (lv === 2 ? '<div class="table-tools"><label class="q-field" style="flex:1;flex-wrap:wrap;min-width:0">เหตุผลใน ' + k.p + '. หน้า 2 (เว้น = ข้อความตามตัวอย่าง · ตรวจว่าบริษัทเป็นผู้จำหน่ายรายเดียวจริงก่อนส่งออก) <textarea class="q-in" data-gf="pWhy" rows="3" style="width:100%;min-width:0" placeholder="' +
+        esc(memoPWhy(memoDoc(), d, k)) + '">' + esc(g.pWhy) + '</textarea></label></div>' : '') +
       '<div class="table-note" id="memo-over-warn" style="margin:8px 0 0">' + overWarnHtml(d) + '</div>' +
       '<div class="table-tools" style="margin:10px 0 0"><button type="button" class="btn-solid" data-act="g-memo">ส่งออก ขก. (.docx)</button>' +
         '<button type="button" class="btn-solid" data-act="g-order">ส่งออกคำสั่งแต่งตั้ง (.docx)</button>' +
@@ -4500,7 +4552,7 @@
   function overDraw(force){
     var el = document.getElementById('memo-over'), d = memoState.d; if(!el || !d) return;
     var py = document.getElementById('memo-puy-warn'); if(py) py.innerHTML = puYWarnHtml(d);
-    var key = [overLv(memoTotals(d)), d.lines.length, !!d.inst, d.pNo, d.lines.map(function(l){ return [l.id, l.name, l.qty, l.price, l.ref, l.last].join('~'); }).join('^')].join('|');
+    var key = [overLv(memoTotals(d)), d.lines.length, !!d.inst, d.days, d.pNo, d.lines.map(function(l){ return [l.id, l.name, l.qty, l.price, l.ref, l.last].join('~'); }).join('^')].join('|');
     if(force || el.getAttribute('data-key') !== key){ el.innerHTML = overHtml(d); el.setAttribute('data-key', key); }
     else { var w = document.getElementById('memo-over-warn'); if(w) w.innerHTML = overWarnHtml(d); w = document.getElementById('memo-pp-warn'); if(w) w.innerHTML = ppWarnHtml(d); w = document.getElementById('memo-sy-warn'); if(w) w.innerHTML = syWarnHtml(d); w = document.getElementById('memo-pu-warn'); if(w) w.innerHTML = puWarnHtml(d);
       w = document.getElementById('memo-sp-warn'); if(w){ w.innerHTML = spWarnHtml(d);
@@ -4555,6 +4607,7 @@
     if(d.kDate && d.pDate && d.kDate <= d.pDate) w.push('วันที่ ขย. / ขว. ควรอยู่หลังวันที่ ภย. / ภว.');
     if(!memoSet.garuda) w.push('ยังไม่มีตราครุฑ — ลากไฟล์บันทึกข้อความ (.docx) เดิม 1 ไฟล์ มาวางในหน้าโปรแกรม (หน้าไหนก็ได้ หรือที่ช่องนำเข้าในหน้า ข้อมูล)');
     if(!d.planRef) w.push('ยังไม่ได้ใส่หนังสืออ้างอิงแผน');
+    if(overLv(memoTotals(d)) === 2 && ['ref', 'spec', 'buy'].some(function(x){ return ((d.g || {})[x] || []).filter(Boolean).length < 3; })) w.push('วงเงินตั้งแต่ 500,000: ภย. / ภว. และ ขย. / ขว. พิมพ์คณะกรรมการในส่วน ขก. ข้างล่างด้วย เลือกให้ครบก่อนส่งออก');
     if(d.yForm === 'gov' && !d.director) w.push('ยังไม่ได้เลือกผู้อำนวยการ (ลงนามใบสั่งซื้อและหนังสือนำส่งหน่วยงานรัฐ)');
     if(d.inst){
       var over = d.lines.filter(function(l){ return instUsed(d, instKey(l)) > (+l.qty || 0); });
@@ -4994,7 +5047,7 @@
         memoKeep(); document.getElementById('memo-sum').innerHTML = memoSumHtml(); overDraw();
       } else if(t.hasAttribute('data-pps')){ d.lines[Number(t.getAttribute('data-pps'))].ppSrc = t.value; memoKeep(); overDraw(true);
       } else if(t.hasAttribute('data-gw')){
-        var gw = t.getAttribute('data-gw').split('.'); d.g[gw[0]][Number(gw[1])] = t.value; memoKeep(); overDraw();
+        var gw = t.getAttribute('data-gw').split('.'); d.g[gw[0]][Number(gw[1])] = t.value; memoKeep(); overDraw(); document.getElementById('memo-sum').innerHTML = memoSumHtml();
       } else if(t.hasAttribute('data-role')){
         var p = memoSet.people[Number(t.getAttribute('data-i'))]; p.roles = p.roles || {}; p.roles[t.getAttribute('data-role')] = t.checked;
         memoSaveSet(); renderMemo();
@@ -5026,7 +5079,7 @@
       else if(act === 'reset-lines'){ var doc = memoDoc(); if(doc){ memoState.d.lines = memoLinesFrom(doc); memoKeep(); renderMemo(); } }
       else if(act === 'exp-c') memoExportCall(Number(b.getAttribute('data-ci')));
       else if(act === 'exp-sy') memoExportSy();
-      else if(act === 'g-copy'){ var gg = memoState.d.g; gg.spec = gg.ref.slice(); gg.buy = gg.ref.slice(); memoKeep(); overDraw(true); }
+      else if(act === 'g-copy'){ var gg = memoState.d.g; gg.spec = gg.ref.slice(); gg.buy = gg.ref.slice(); memoKeep(); overDraw(true); document.getElementById('memo-sum').innerHTML = memoSumHtml(); }
       else if(/^pu-/.test(act)) puExport(act.slice(3));
       else if(act === 'g-memo' || act === 'g-order' || act === 'g-pp' || act === 'g-bk' || act === 'g-sy' || act === 'g-sp') overExport(act.slice(2));
       else if(act === 'call-add'){ memoState.d.calls.push(instNewCall(memoState.d)); memoKeep(); renderMemo(); }

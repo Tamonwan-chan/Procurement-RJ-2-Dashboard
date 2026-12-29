@@ -209,6 +209,23 @@ h.load({ inside:true }).then(function(p){
     jobs.push(Promise.resolve().then(function(){ return blobBytes(w, I.get('buildMemo' + x[1])({ no:x[2] + '013-70', series:x[2], company:'บริษัท ทดสอบ จำกัด', lines:[] }, x[3])); })
       .then(function(buf){ OVER[x[0]] = unzip(buf); }, function(e){ OVER[x[0]] = { err:e }; }));
   });
+  /* ขย. from 500,000 (his edited ขย.0103/2570, 29 Dec 69 · Q&A 2.93): new item 8 with the purchase committee; below that nothing changes */
+  var K5 = {}, k5two = overD(600000), k5none = overD(600000), k5dk = overD(600000); k5none.g = null; k5dk.layout = 'dksh';
+  k5two.lines = [k5two.lines[0], { id:'T0002', name:'TEST ITEM 2', unit:'กล่อง', qty:1, price:5 }];
+  [['under', 'W', overD(499999)], ['one', 'W', overD(500000)], ['dksh', 'W', k5dk], ['two', 'W', k5two], ['non', 'WM', overD(600000)], ['none', 'W', k5none]].forEach(function(x){
+    jobs.push(Promise.resolve().then(function(){ return blobBytes(w, I.get('buildMemoK')({ no:x[1] + '014-70', series:x[1], company:'บริษัท ทดสอบ จำกัด', lines:[] }, x[2])); })
+      .then(function(buf){ K5[x[0]] = unzip(buf); }, function(e){ K5[x[0]] = { err:e }; }));
+  });
+  /* long names wrap by whole words (#83): the estimate must not be short, or the last table row drops to a new page */
+  scope = 'line estimate';
+  eq(I.get('linesTw')('METFORMIN HYDROCHLORIDE 1 G + VILDAGLIPTIN 50 MG (DEMO BRAND)', 1500, 28), 6, 'six lines in a narrow column, as Word prints it');
+  eq(I.get('linesTw')('TEST ITEM 1', 2100, 28), 1, 'short name stays on one line');
+  /* ภย. from 500,000 (his ภย.0679/2569): page 2 with the 56 (2) (ค) reason and every committee; one list when price and specification have the same people */
+  var P5 = {}, p5same = overD(600000), p5typed = overD(600000), p5none = overD(600000); p5same.g.spec = p5same.g.ref.slice(); p5typed.g.pWhy = 'เหตุผลพิมพ์เอง'; p5none.g = null;
+  [['under', 'W', overD(499999)], ['apart', 'W', overD(500000)], ['same', 'W', p5same], ['non', 'WM', overD(600000)], ['typed', 'W', p5typed], ['none', 'W', p5none]].forEach(function(x){
+    jobs.push(Promise.resolve().then(function(){ return blobBytes(w, I.get('buildMemoP')({ no:x[1] + '015-70', series:x[1], company:'บริษัท ทดสอบ จำกัด', lines:[] }, x[2])); })
+      .then(function(buf){ P5[x[0]] = unzip(buf); }, function(e){ P5[x[0]] = { err:e }; }));
+  });
   /* ภ.พิเศษ (#68): samples 0018 ภ.พิเศษ/2569 (announced price) and 0042 ภ.พิเศษ/2569 (last purchase); mixed and no-price cases have no sample */
   var PP = {}, ppD = function(lines, g){
     var d = overD(150000); d.lines = lines.map(function(l, i){ return { id:'PP' + i, name:'ITEM ' + i, unit:'กล่อง', qty:100, price:500, ref:l[0], last:l[1], ppNo:l[2], ppDate:l[3], ppSrc:l[4] }; });
@@ -497,6 +514,43 @@ h.load({ inside:true }).then(function(p){
       if(key === 'reftyped') ok(all.indexOf('เป็นเงิน 60,000.00 บาท และรายการที่ใช้ราคาจาก ราคาที่ได้มาจากการสืบราคาจากท้องตลาด จำนวน 1 รายการ เป็นเงิน 50,000.00 บาท รวมกำหนดราคากลาง เป็นเงิน 110,000.00 บาท') > 0, 'announced price + typed source: each with its money, then the total');
     });
 
+    Object.keys(K5).forEach(function(key){
+      scope = 'ขย. from 500,000: ' + key;
+      var f = K5[key]; if(f.err){ ok(false, 'build threw: ' + (f.err.stack || f.err)); return; }
+      var d = parse(w, f), P = d.paras, all = P.map(function(x){ return x.text; }).join('|'), mar = /<w:pgMar w:top="(\d+)"[^>]*w:bottom="(\d+)"/.exec(f['word/document.xml'].toString('utf8'));
+      var com = P.filter(function(x){ return /^\d\. .*\tตำแหน่ง/.test(x.text); });
+      ok(!/undefined|null|NaN/.test(all), 'no leftovers');
+      if(key === 'under'){
+        ok(/มาตรา ๕๖\(๒\)\(ข\)/.test(all) && /\|8\. ขออนุมัติแต่งตั้งคณะกรรมการตรวจรับพัสดุ ดังต่อไปนี้\|คณะกรรมการตรวจรับพัสดุ ประกอบด้วย\|/.test(all) && !/เชิญชวน/.test(all), 'below 500,000: old item 6 and 8');
+        ok(com.length === 3 && /หากเห็นชอบขอได้โปรดอนุมัติให้ดำเนินการจัดซื้อ/.test(all) && mar[1] === '1247' && mar[2] === '1440', 'below 500,000: one committee, old closing and margins');
+        return;
+      }
+      var what = key === 'non' ? 'วัสดุเวชภัณฑ์ไม่ใช่ยา (เภสัช)' : 'ยา', inv = 'รายละเอียดคุณลักษณะเฉพาะของ' + what + 'เอกสารประกอบหนังสือเชิญชวนและหนังสือเชิญชวนซื้อ' + what;
+      ok(/มาตรา ๕๖\(๒\)\(ค\)/.test(all) && !/๕๖\(๒\)\(ข\)/.test(all), 'item 6 cites (ค)');
+      ok(all.indexOf('|8. เอกสารประกอบหนังสือเชิญชวน|' + inv + '|' + (key === 'two' ? 'ยา จำนวน 2 รายการ' : 'TEST ITEM 1 จำนวน 100 กล่อง') + ' โดยวิธีเฉพาะเจาะจงเห็นควร' + inv +
+        'ส่งให้ผู้ประกอบการผ่านทางระบบจัดซื้อจัดจ้างภาครัฐด้วยอิเล็กทรอนิกส์ (e-GP)|คณะกรรมการซื้อโดยวิธีเฉพาะเจาะจง ประกอบด้วย|1. ') > 0, 'item 8 as his yellow text');
+      ok(/\|ขออนุมัติแต่งตั้งคณะกรรมการตรวจรับพัสดุ ดังต่อไปนี้\|1\. /.test(all), 'inspection committee follows, without a number');
+      eq(com.length, 6, 'two committees');
+      ok(/\tประธานกรรมการ$/.test(com[0].text) && /\tประธานกรรมการ$/.test(com[3].text), 'each has a chair');
+      if(key === 'none') ok(/^1\. \.{5}/.test(com[0].text) && !/^1\. \.{5}/.test(com[3].text), 'nobody picked: dotted blanks');
+      else ok(/ทดสอบสาม/.test(com[0].text) && /ทดสอบหนึ่ง/.test(com[2].text) && /ทดสอบหนึ่ง/.test(com[3].text), 'purchase committee from ขก., then the inspection committee');
+      ok(/\|จึงเรียนมาเพื่อโปรดพิจารณา ให้ดำเนินการจัดซื้อตาม/.test(all) && mar[1] === '851' && mar[2] === '567', 'short closing and narrow margins');
+    });
+    Object.keys(P5).forEach(function(key){
+      scope = 'ภย. from 500,000: ' + key;
+      var f = P5[key]; if(f.err){ ok(false, 'build threw: ' + (f.err.stack || f.err)); return; }
+      var P = parse(w, f).paras, all = P.map(function(x){ return x.text; }).join('|'), com = P.filter(function(x){ return /^\d\. .*\tตำแหน่ง/.test(x.text); }), pb = P.filter(function(x){ return x.pageBreak; });
+      ok(!/undefined|null|NaN/.test(all), 'no leftovers');
+      if(key === 'under'){ ok(com.length === 3 && !pb.length && /\|รายละเอียดตามเอกสารที่แนบมา ทั้งนี้ขอเสนอแต่งตั้ง/.test(all) && !/56 \(2\)/.test(all), 'below 500,000: unchanged'); return; }
+      var what = key === 'non' ? 'วัสดุเวชภัณฑ์ไม่ใช่ยา (เภสัช)' : 'ยา';
+      ok(pb.length === 1 && (key === 'typed' ? pb[0].text === 'เหตุผลพิมพ์เอง' : /^กำหนดส่งมอบภายใน \d+ วันทำการหลังจากผู้ขายได้รับใบสั่งซื้อ ด้วยจัดซื้อโดยวิธีเฉพาะเจาะจง มาตรา 56 \(2\) \(ค\) เนื่องจากเป็น/.test(pb[0].text) &&
+        pb[0].text.indexOf('เนื่องจากเป็น' + what + 'ที่มีผู้ประกอบการ') > 0 && /และมีบริษัท ทดสอบ จำกัด เป็นผู้จำหน่ายแต่เพียงผู้เดียวในประเทศไทย$/.test(pb[0].text)), 'page 2 starts with delivery and reason');
+      var one = key === 'same' || key === 'none';
+      eq(com.length, one ? 9 : 12, 'committee lines');
+      ok(one === /\|คณะกรรมการกำหนดราคากลาง \(ราคาอ้างอิง\) และคณะกรรมการกำหนดคุณลักษณะ \(ภายใน 5 วันทำการ\) ประกอบด้วย\|1\. /.test(all) && one !== /\|คณะกรรมการกำหนดคุณลักษณะ \(ภายใน 5 วันทำการ\) ประกอบด้วย\|/.test(all), 'one list only when the people are the same');
+      ok(/\|คณะกรรมการซื้อโดยวิธีเฉพาะเจาะจง ประกอบด้วย\|1\. .*\|คณะกรรมการตรวจรับพัสดุ \(ภายใน \d+ วันทำการ\) ประกอบด้วย\|1\. .*\|จึงเรียนมาเพื่อโปรดพิจารณา และดำเนินการต่อไปด้วย/.test(all), 'purchase then inspection committee, closing');
+      if(key !== 'none') ok(/ทดสอบสาม/.test(com[one ? 3 : 6].text), 'purchase committee as in ขย. item 8');
+    });
     Object.keys(PUD).forEach(function(key){
       scope = 'แบบแสดงความบริสุทธิ์ใจ ' + key;
       var f = PU[key]; if(f.err){ ok(false, 'build threw: ' + (f.err.stack || f.err)); return; }
@@ -679,7 +733,9 @@ h.load({ inside:true }).then(function(p){
     qx.value = '5000'; fire(qx, 'input'); ok(!!ov('[data-gw="buy.0"]'), '500,000: third committee');
     ok(/ไม่ครบ 3 คน/.test(ov('#memo-over-warn').textContent) && /ยังไม่ได้ส่งออก ภย\./.test(ov('#memo-over-warn').textContent), 'warns: committees empty, ภย. not exported');
     ['a', 'b', 'c'].forEach(function(id, i){ var s1 = ov('[data-gw="ref.' + i + '"]'); s1.value = id; fire(s1, 'change'); });
+    ok(/ภย\. \/ ภว\. และ ขย\. \/ ขว\. พิมพ์คณะกรรมการในส่วน ขก\./.test(p.document.getElementById('memo-sum').textContent) && !!ov('[data-gf="pWhy"]'), '500,000: warns that ภย. and ขย. print these committees, reason box shown');
     ov('[data-act="g-copy"]').click();
+    ok(!/พิมพ์คณะกรรมการในส่วน ขก\./.test(p.document.getElementById('memo-sum').textContent), 'warning gone once every committee is filled');
     ok(ov('[data-gw="spec.1"]').value === 'b' && ov('[data-gw="buy.2"]').value === 'c', 'copy button fills the other committees');
     ok(!/ไม่ครบ 3 คน/.test(ov('#memo-over-warn').textContent), 'warning gone once filled');
     ok(ov('[data-gf="no"]').value === '' && /เว้นไว้เสมอ/.test(mb.textContent), 'no ขก. number filled in (Q&A 2.76)');
