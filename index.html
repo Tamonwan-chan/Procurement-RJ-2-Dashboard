@@ -5046,6 +5046,29 @@
       (w.length ? '<br><b class="pt-up">' + w.map(esc).join(' · ') + '</b>' : '') + (ryState.msg ? shMsgHtml(ryState.msg) : '');
   }
   function crPickedN(){ var n = Object.keys(crState.pick).length; return n ? '(' + n + ' ใบ)' : '(ยังไม่ได้ติ๊ก)'; }
+  /* รย. ที่ออกแล้วแต่ไม่ขึ้นในรายการ (พี่โอมถาม 29 ธ.ค. 69 · ข้อ 2.87 · #80): เลข รย. มาจากข้อมูลกลาง แต่แถวมาจาก PO_inven ในเครื่องนี้ ซึ่งอาจเก่ากว่าเครื่องที่ออก
+     ไม่ได้ค้น = บอกเฉพาะใบที่ตรวจรับตั้งแต่วันรับล่าสุดในไฟล์ (ใบเก่าที่ไม่มีใน HIS แล้วไม่เตือนค้าง) · ค้นอยู่ = บอกทุกใบที่ตรงคำค้น */
+  function ryHay(n, s, company, inv, names){
+    var k = s ? ryKind(s) : null;
+    return findNorm(n + ' ' + company + ' ' + inv + ' ' + names +
+      (s && String(s.rNo || '').trim() ? ' ' + k.r + '.' + String(s.rNo).trim() : '') + (s && s.kNo ? ' ' + k.k + '.' + String(s.kNo).trim() : '') +
+      (s && s.cr ? ' ภ-' + s.cr.no + ' ' + crLabel(s.cr) : ''));
+  }
+  function ryMissHtml(){
+    var groups = ryGroups(), have = {}, done = memoSet.ry || {}, q = findNorm(ryState.q).trim(), last = groups.length ? ryIso(groups[0].date) : '';
+    if(!last) return '';
+    groups.forEach(function(g){ have[g.no] = 1; });
+    var miss = Object.keys(done).filter(function(n){
+      var s = done[n]; if(!s || !s.done || have[n]) return false;
+      return q ? ryHay(n, s, ryCo(n, s), s.bill || '', (s.items || []).join(' ')).indexOf(q) >= 0 : String(s.inspect || '') >= last;
+    }).sort(function(a, b){ return String(done[b].inspect || '') < String(done[a].inspect || '') ? -1 : 1; });
+    if(!miss.length) return '';
+    var from = miss.reduce(function(a, n){ var v = String(done[n].inspect || ''); return v && v < a ? v : a; }, last), s = done[miss[0]];
+    return '<div class="callout" style="margin:0 0 10px"><div><b>' +
+      (q && miss.length === 1 ? esc(ryKind(s).r + '.' + s.rNo) + ' ออกแล้ว</b> (' + (s.inspect ? 'ตรวจรับ ' + esc(isoShortTh(s.inspect)) + ' · ' : '') + esc(ryCo(miss[0], s)) + ') แต่ไฟล์ PO_inven ในเครื่องนี้ไม่มีการรับนี้'
+        : 'รย. / รยว. ที่ออกแล้ว ' + miss.length + ' ใบ' + (q ? 'ที่ตรงคำค้น' : '') + ' ไม่อยู่ในรายการนี้</b> เพราะไฟล์ PO_inven ในเครื่องนี้มีการรับถึง ' + esc(isoShortTh(last))) +
+      '<br>export PO_inven จาก HIS ตั้งแต่ ' + esc(isoShortTh(from.slice(0, 8) + '01')) + ' ถึงวันนี้ แล้วลากมาวาง ถ้าในไฟล์มีการรับนั้น ใบจะขึ้นเอง ไม่ต้องออกใหม่</div></div>';
+  }
   function ryListHtml(){
     var q = findNorm(ryState.q).trim(), cur = ryState.d && ryState.d.no, done = memoSet.ry || {};
     var all = ryGroups().filter(function(g){
@@ -5053,10 +5076,7 @@
       if(crState.picked && Object.keys(crState.pick).length && !crState.pick[g.no]) return false;   /* เฉพาะที่ติ๊กไว้ · ไม่ได้ติ๊กสักใบ = แสดงทั้งหมด */
       if(!q) return true;
       /* ค้นด้วยเลข รย. / รยว. ที่ออกแล้ว เลข ขย. / ขว. และเลขรายงานเจ้าหนี้ด้วย มีจุดหรือไม่มีก็ได้ (พี่โอม 1 ธ.ค. 69 · #61 · เดิมค้นได้แค่บริษัท / เลขที่เอกสาร / เลขที่รับ / ชื่อยา) */
-      var s = done[g.no], k = s ? ryKind(s) : null;
-      return findNorm(g.no + ' ' + g.company + ' ' + g.inv + ' ' + g.rows.map(function(r){ return r.name; }).join(' ') +
-        (s && String(s.rNo || '').trim() ? ' ' + k.r + '.' + String(s.rNo).trim() : '') + (s && s.kNo ? ' ' + k.k + '.' + String(s.kNo).trim() : '') +
-        (s && s.cr ? ' ภ-' + s.cr.no + ' ' + crLabel(s.cr) : '')).indexOf(q) >= 0;
+      return ryHay(g.no, done[g.no], g.company, g.inv, g.rows.map(function(r){ return r.name; }).join(' ')).indexOf(q) >= 0;
     });
     /* พี่โอม 18 พ.ย. 69: สถานะ รย. ย้ายมาหน้าแถวพร้อมช่องติ๊กทำรายงานเจ้าหนี้ · เลขรายงานอยู่ท้ายแถว (#55) */
     var rows = all.slice(0, RY_LIST_MAX).map(function(g){
@@ -5070,7 +5090,7 @@
         '<td style="white-space:nowrap">' + (s && s.cr ? '<b>รายงาน ' + esc(crLabel(s.cr)) + '</b>' : '') + '</td></tr>';
     }).join('');
     return '<table style="min-width:1100px"><thead><tr><th title="ติ๊กทำรายงานเจ้าหนี้">เจ้าหนี้</th><th>สถานะ</th><th></th><th>วันที่รับ</th><th>เลขที่รับ</th><th>ผู้จำหน่าย</th><th>เลขที่เอกสาร</th><th>รายการ</th><th class="mono">มูลค่า</th><th>รายงานเจ้าหนี้</th></tr></thead><tbody>' +
-      (rows || '<tr><td colspan="10" class="table-note" style="padding:10px">' + (crState.only ? 'ไม่มีการรับที่ออก รย. แล้วและยังไม่ได้ทำรายงานเจ้าหนี้' : 'ไม่พบการรับที่ตรงกับคำค้น') + '</td></tr>') + '</tbody></table>' +
+      (rows || '<tr><td colspan="10" class="table-note" style="padding:10px">' + (q ? 'ไม่พบ "' + esc(String(ryState.q).trim()) + '" ในการรับของเครื่องนี้' + (crState.only || crState.picked && Object.keys(crState.pick).length ? ' · ตัวกรองด้านบนติ๊กอยู่ ลองเอาติ๊กออก' : '') : 'ไม่มีการรับที่ออก รย. แล้วและยังไม่ได้ทำรายงานเจ้าหนี้') + '</td></tr>') + '</tbody></table>' +
       (all.length > RY_LIST_MAX ? '<div class="table-note" style="margin:6px 0 0">แสดง ' + RY_LIST_MAX + ' ครั้งล่าสุดจาก ' + all.length + ' ครั้ง · ค้นหาเพื่อดูเพิ่ม</div>' : '');
   }
   function renderRy(){
@@ -5078,18 +5098,20 @@
     if(!ryState.open) return;
     var groups = ryGroups(), d = ryState.d, g = d ? ryGroup(d.no) : null, top =
       '<div class="rd-top"><div><div class="rd-name">ออกบันทึกตรวจรับ รย. / รยว. (Word) · รายงานเจ้าหนี้การค้า (Excel)</div>' +
-      '<div class="table-note" style="margin:2px 0 0">รายการจาก PO_inven รับจากการสั่งซื้อที่รับเข้า HIS แล้ว · 1 รย. ต่อ 1 ย. · จำค่าที่แก้ไว้กับการรับครั้งนั้น · ติ๊กช่องหน้าแถวที่ออก รย. แล้ว เพื่อทำรายงานเจ้าหนี้</div></div>' +
+      '<div class="table-note" style="margin:2px 0 0">เลือกของที่รับเข้า HIS แล้ว เพื่อออก รย. (1 รย. ต่อ 1 ย.) · ค่าที่แก้ โปรแกรมจำไว้ให้ · ติ๊กหน้าแถวที่ออก รย. แล้ว เพื่อทำรายงานเจ้าหนี้</div></div>' +
       '<button type="button" class="btn-ghost" data-ract="close">ปิด</button></div>';
     if(!groups.length){
-      box.innerHTML = top + '<div class="table-note" style="margin:10px 0 0">' + ((state.lookups && state.lookups.po || []).length ? 'PO_inven ที่นำเข้าไว้ยังไม่มีเลขที่รับ — ลากไฟล์ PO_inven เข้ามาอีกครั้ง 1 ครั้ง' : 'ยังไม่มีข้อมูล — ลากไฟล์ PO_inven (รับจากการสั่งซื้อ) มาวาง') + '</div>';
+      var issuedN = Object.keys(memoSet.ry || {}).filter(function(n){ return memoSet.ry[n] && memoSet.ry[n].done; }).length;
+      box.innerHTML = top + '<div class="table-note" style="margin:10px 0 0">' + ((state.lookups && state.lookups.po || []).length ? 'PO_inven ที่นำเข้าไว้ยังไม่มีเลขที่รับ ลากไฟล์ PO_inven เข้ามาอีกครั้ง 1 ครั้ง' : 'เครื่องนี้ยังไม่มีไฟล์ PO_inven · export จาก HIS แล้วลากมาวางในหน้านี้ได้เลย') + (issuedN ? '<br>รย. / รยว. ที่ออกแล้ว ' + issuedN + ' ใบ ดูได้ที่เมนู เลข e-GP / GFMIS' : '') + '</div>';
       return;
     }
     function F(label, key, attrs){ return '<label class="q-field">' + label + ' <input class="q-in" data-rf="' + key + '" value="' + esc(d[key] == null ? '' : d[key]) + '"' + (attrs || '') + '></label>'; }
-    var html = top + '<div class="memo-step">1. เลือกการรับจาก PO_inven</div>' +
-      '<div class="table-tools"><input class="search" id="ry-q" type="search" placeholder="ค้นหาเลข รย. / ขย. / บริษัท / เลขที่เอกสาร / เลขที่รับ / ชื่อยา" value="' + esc(ryState.q) + '" aria-label="ค้นหาการรับ" style="min-width:320px">' +
+    var html = top + '<div class="memo-step">1. เลือกการรับ <span class="table-note" style="margin:0;font-weight:400">' + (groups[0].date ? 'ไฟล์ PO_inven ในเครื่องนี้มีการรับถึง ' + esc(isoShortTh(ryIso(groups[0].date))) : 'จากไฟล์ PO_inven ในเครื่องนี้') + '</span></div>' +
+      '<div class="table-tools"><input class="search" id="ry-q" type="search" placeholder="เลข รย. / ขย. / เลขที่รับ / บริษัท / ชื่อยา" value="' + esc(ryState.q) + '" aria-label="ค้นหาการรับ" style="min-width:320px">' +
         '<label class="check"><input type="checkbox" id="cr-only"' + (crState.only ? ' checked' : '') + '> เฉพาะที่ออก รย. แล้ว ยังไม่ได้ทำรายงานเจ้าหนี้</label>' +
         /* พี่โอม 1 ธ.ค. 69 (ข้อ 2.58): ดูเฉพาะแถวที่ติ๊กทำรายงานเจ้าหนี้ แบบช่อง "เฉพาะรายการที่ขึ้น สั่งซื้อ" ในหน้าใบเสนอราคา · ไม่ได้ติ๊กสักใบ = แสดงทั้งหมด */
         '<label class="check"><input type="checkbox" id="cr-picked"' + (crState.picked ? ' checked' : '') + '> เฉพาะที่ติ๊กทำรายงานเจ้าหนี้ <span id="cr-picked-n">' + crPickedN() + '</span></label></div>' +
+      '<div id="ry-miss" role="status">' + ryMissHtml() + '</div>' +
       '<div class="table-scroll" id="ry-list" style="max-height:280px">' + ryListHtml() + '</div>' +
       '<div id="cr-panel">' + crPanelHtml() + '</div>';
     if(d && g){
@@ -5209,7 +5231,7 @@
     function sum(){ var d = ryState.d, g = d ? ryGroup(d.no) : null, el = document.getElementById('ry-sum'); if(g && el) el.innerHTML = rySumHtml(g, d); }
     box.addEventListener('input', function(e){
       var t = e.target;
-      if(t.id === 'ry-q'){ ryState.q = t.value; document.getElementById('ry-list').innerHTML = ryListHtml(); return; }
+      if(t.id === 'ry-q'){ ryState.q = t.value; document.getElementById('ry-list').innerHTML = ryListHtml(); document.getElementById('ry-miss').innerHTML = ryMissHtml(); return; }
       if(t.hasAttribute('data-rf') && t.getAttribute('data-rf') !== 'kind'){ ryState.d[t.getAttribute('data-rf')] = t.value; keep(); sum(); }
     });
     box.addEventListener('change', function(e){
