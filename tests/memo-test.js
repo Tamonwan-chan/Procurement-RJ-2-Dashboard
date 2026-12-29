@@ -475,6 +475,32 @@ h.load({ inside:true }).then(function(p){
     ok(/ไม่พบเอกสาร/.test(fs('zzzz')[0][0]), 'nothing found says so');
     ok(!p.document.getElementById('find-panel').querySelector('button'), 'read-only: no buttons on the page');
 
+    /* รย. ที่ส่งออกแล้วแต่ ขย. ไม่มีใบเสนอราคาในประวัติ (ผู้พัฒนาเห็นเอง 29 ธ.ค. 69 · ข้อ 2.90 · #81) */
+    scope = 'document search: รย. without a quote';
+    var ryT = I.get('memoSet').ry;
+    ryT['PN-2'] = { no:'PN-2', kind:'drug', rNo:'1401/2569', kNo:'0093/2569', company:'บริษัท ซี จำกัด', bill:'IV-77', inspect:'2026-12-15', done:true, total:12345.5, items:['TESTITEM C1', 'TESTITEM C2'] };
+    ryT['PN-3'] = { no:'PN-3', kind:'non', rNo:'0051/2569', kNo:'', company:'บริษัท ดี จำกัด', inspect:'2026-10-02', done:true, total:500, items:['TESTITEM D'] };
+    ryT['PN-4'] = { no:'PN-4', kind:'drug', rNo:'1402/2569', kNo:'0094/2569', company:'บริษัท อี จำกัด', inspect:'2026-12-16', done:false };
+    ryT['PN-5'] = { no:'PN-5', kind:'drug', rNo:'1403/2569', kNo:'0054.1/2570', company:'บริษัท เบอร์ลิน', inspect:'2026-12-17', done:true, items:['AMLOPINE 5'] };
+    r = fs('รย.1401');
+    eq(r.length, 2, 'found by รย. number, one row per item received');
+    ok(r[0][0].indexOf('ไม่มีใบเสนอราคา') === 0 && r[0][0].indexOf('บริษัท ซี จำกัด') > 0, 'says there is no quote, company shown');
+    ok(r[0][1] === '' && r[0][2] === 'ขย.0093/2569ย.0093/2569' && r[0][3] === 'รย.1401/2569', 'its ขย. / ย. / รย. numbers');
+    ok(r[0][4] === 'TESTITEM C1' && r[1][4] === 'TESTITEM C2', 'item names kept with the รย.');
+    ok(r[0][6] === '' && r[0][7] === '' && /^12,345\.50/.test(r[0][8]) && r[1][8] === '', 'quantity and price blank, total of the รย. once');
+    ['ขย.0093', 'ย0093', 'testitem c2', 'iv-77', 'PN-2'].forEach(function(s){ ok(fs(s)[0][3] === 'รย.1401/2569' || fs(s)[0][4] === 'TESTITEM C2', s + ' finds it too'); });
+    r = fs('รยว.0051');
+    ok(r.length === 1 && r[0][2] === '' && r[0][3] === 'รยว.0051/2569', 'รยว. with no ขว. number');
+    ok(/ไม่พบเอกสาร/.test(fs('รย.1402')[0][0]), 'รย. not exported yet: not shown');
+    r = fs('รย.1403');
+    ok(r.length === 2 && r[0][0].indexOf('W313-69') === 0 && r[0][3] === 'รย.1400/2569 · รย.1403/2569', 'รย. of one delivery batch (ย.0054.1) sits under the quote of the order');
+    eq(fs('รย.1400').length, 2, 'รย. with a quote is not listed twice');
+    all = fs('');
+    ok(all.length === 6 && all[0][3] === 'รย.1401/2569' && all[2][0].indexOf('WM010-70') === 0 && all[3][3] === 'รยว.0051/2569' && all[4][0].indexOf('W313-69') === 0, 'sorted by date together with the quotes');
+    ok(/^ทั้งหมด 6 รายการ ใน 4 ใบ/.test(p.document.getElementById('find-count').textContent), 'counted with the quotes');
+    I.set('quoteHist', { slot:'_quotes', next:{}, docs:[] });
+    eq(fs('รย.1401').length, 2, 'found with no quote history at all');
+
     scope = 'page';
     ok(!p.errors.length, 'no script errors' + (p.errors.length ? ': ' + p.errors.join(' | ') : ''));
     console.log((fails ? 'FAILED ' + fails + ' of ' : 'passed all ') + (passes + fails) + ' checks on ' + Object.keys(GOT).length + ' documents');
