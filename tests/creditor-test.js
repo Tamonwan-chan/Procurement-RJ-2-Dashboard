@@ -178,6 +178,10 @@ let fails = 0; const ok = (c, m) => { console.log((c ? '  ✓ ' : '  ✗ ') + m)
     ok(I.get('crRow')('P005').company === 'ห้างหุ้นส่วนจำกัด ทดสอบฟาร์มา', 'รย. saved with the cut name: creditor report uses the full name from PO_inven (#67)');
     I.get('ryPick')('P005');
     ok(I.get('ryState').d.company === 'ห้างหุ้นส่วนจำกัด ทดสอบฟาร์มา', 'reopening that รย. fills the full name (#67)');
+    /* bill number in brackets: the opening bracket used to stay behind the name (made-up names) */
+    ok(['(IV6900001)', '( Bill No.IV6900001 )', '(เลขที่ IV6900001)', '('].every(x => rc('ห้างหุ้นส่วนจำกัด ทดสอบฟาร์มา ' + x) === 'ห้างหุ้นส่วนจำกัด ทดสอบฟาร์มา') &&
+      rc('ห้างหุ้นส่วนจำกัด ทดสอบ (รังสิต) IV6900001') === 'ห้างหุ้นส่วนจำกัด ทดสอบ (รังสิต)', 'ห้างหุ้นส่วนจำกัด: no bracket left behind when the bill number is in brackets, a bracketed name kept');
+    ok(I.get('ryCo')('NOPO', { company:'ห้างหุ้นส่วนจำกัด ทดสอบฟาร์มา (' }) === 'ห้างหุ้นส่วนจำกัด ทดสอบฟาร์มา', 'รย. saved with the leftover bracket: shown and exported without it');
     ms5.ry.P005.company = 'หจก. ชื่อที่พิมพ์เอง';
     ok(I.get('crRow')('P005').company === 'หจก. ชื่อที่พิมพ์เอง', 'a name typed by hand is kept');
   }
