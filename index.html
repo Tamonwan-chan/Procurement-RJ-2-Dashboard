@@ -408,7 +408,7 @@
   .si.on button:hover{ color:inherit; }
   .side .si.soon{ color:var(--ink-faint); font-style:italic; cursor:default; }
   .side .si.find-go{ padding:3px 8px; margin:2px 0 6px; border:1px solid var(--border); color:var(--ink); font-weight:600; }
-  #ry-groups:empty{ display:none; }
+  #ry-groups:empty, #ry-kwarn:empty{ display:none; }
   #ry-list .ry-grp th{ position:static; text-align:left; font-size:14px; padding:10px; color:var(--ink); background:var(--surface-2,#eef3f8); }
   #ry-list .ry-grp th span{ font-weight:400; color:var(--ink-muted); }
   #find-table td{ vertical-align:top; white-space:normal; padding:7px 8px; }
@@ -931,7 +931,7 @@
 
   /* VERSION: รุ่นที่ขึ้นหน้าจริง แสดงใต้ชื่อโปรแกรมและท้ายหน้า
      แก้ทุกครั้งที่ติด tag ออกรุ่นใหม่บน master (เช่น v2.0.1) ให้ตรงกับ tag */
-  var APP_VERSION = { tag:'v3.2.5', date:'30 ธ.ค. 2569' };
+  var APP_VERSION = { tag:'v3.2.6', date:'30 ธ.ค. 2569' };
 
   /* CREDIT: ห้ามลบหรือแก้ไข */
   var CREDIT = {
@@ -4640,6 +4640,31 @@
     return '<table style="min-width:1100px"><thead><tr><th title="ติ๊กทำรายงานเจ้าหนี้">เจ้าหนี้</th><th>สถานะ</th><th></th><th>วันที่รับ</th><th>เลขที่รับ</th><th>ผู้จำหน่าย</th><th>เลขที่เอกสาร</th><th>รายการ</th><th class="mono">มูลค่า</th><th>รายงานเจ้าหนี้</th></tr></thead><tbody>' +
       (rows || '<tr><td colspan="10" class="table-note" style="padding:10px">' + (crState.only ? 'ไม่มีการรับที่ออก รย. แล้วและยังไม่ได้ทำรายงานเจ้าหนี้' : 'ไม่พบการรับที่ตรงกับคำค้น') + '</td></tr>') + '</tbody></table>';
   }
+  /* ช่อง "ดึงจากบันทึกในโปรแกรม" (พี่โอม 30 ธ.ค. 69 · ข้อ 2.96 · #86)
+     แสดงเฉพาะ ขย. / ขว. ที่ส่งออกหรือพิมพ์เลขเองแล้ว: เดิมใบที่ยังไม่ออกขึ้นมาด้วยเลขถัดไปที่โปรแกรมเติมให้ จึงเห็นเลขเดียวกันหลายบริษัท
+     บริษัทเดียวกับการรับนี้อยู่บน แล้วเรียงเลขล่าสุดก่อน · พิมพ์ค้นได้ด้วยเลข บริษัท ชื่อยา เลขใบเสนอราคา */
+  function ryKNo(x){ var m = x.memo || {}, i = m.issued || {}; return String(i.k ? i.k.no : i.y ? i.y.no : (m.auto ? !m.auto.k : m.kDate) ? m.kNo : '').trim(); }   /* บันทึกก่อนมีข้อมูลกลางไม่มี auto: เลขที่โปรแกรมเติมให้ไม่มีวันที่ */
+  function ryAsRec(d){ var g = ryGroup(d.no); return { company:d.company, items:g ? g.rows.map(function(r){ return r.name; }) : d.items }; }
+  function ryHist(d){
+    var k = ryKind(d);
+    function key(x){ var m = /^(\d+)\/(\d{4})$/.exec(egpBase(ryKNo(x))); return m ? Number(m[2]) * 1e6 + Number(m[1]) : 0; }
+    return (quoteHist && quoteHist.docs || []).filter(function(x){ return ryKNo(x) && memoKindOf(x) === k; }).map(function(x){
+      var names = (x.memo.lines && x.memo.lines.length ? x.memo.lines : x.lines || []).map(function(l){ return l.name || l.qname || ''; }).filter(Boolean);
+      return { x:x, key:key(x), co:!!coKey(d.company) && !!coKey(x.company) && coSame(x.company, d.company),
+        text:k.k + '.' + memoPadNo(ryKNo(x)) + ' · ' + x.company + (names.length ? ' · ' + names.join(', ') : '') + ' · ' + x.no + (x.dup ? ' · ' + x.dup : '') };
+    }).sort(function(a, b){ return (b.co - a.co) || (b.key - a.key); });
+  }
+  /* เลข ขย. ที่กรอกอยู่ตรงกับใบไหน: own = ใบของบริษัท / ยาเดียวกัน · other = เลขนี้มีแต่ใบของบริษัทอื่น */
+  function ryKMatch(d){
+    var no = egpBase(memoPadNo(d.kNo)), same = no ? ryHist(d).filter(function(h){ return egpBase(memoPadNo(ryKNo(h.x))) === no; }) : [];
+    var own = same.filter(function(h){ return ryOfDoc(h.x, d.no, ryAsRec(d)); })[0];
+    return { own:own || null, other:own ? null : same[0] || null };
+  }
+  function ryKLabel(d){ var m = ryKMatch(d); return m.own ? m.own.text : ''; }
+  function ryKWarn(d){
+    var o = ryKMatch(d).other; if(!o) return '';
+    return '<b class="pt-up">' + esc(ryKind(d).k + '.' + memoPadNo(ryKNo(o.x))) + ' ในโปรแกรมเป็นของ ' + esc(o.x.company) + ' (' + esc(o.x.no) + ') ไม่ใช่ ' + esc(d.company || 'บริษัทนี้') + '</b> · ดูเลขอีกครั้งก่อนส่งออก';
+  }
   function renderRy(){
     var box = document.getElementById('ry-box'); box.hidden = !ryState.open;
     if(!ryState.open) return;
@@ -4662,7 +4687,7 @@
       '<div id="cr-panel">' + crPanelHtml() + '</div>';
     if(d && g){
       var k = ryKind(d);
-      var hist = (quoteHist && quoteHist.docs || []).filter(function(x){ return x.memo && x.memo.kNo && memoKindOf(x) === k; });
+      var hist = ryHist(d);
       html += '<div class="memo-step">2. รายการที่รับ (ติ๊กออกได้ ถ้าไม่ได้อยู่ใน ' + k.y + '. ใบนี้)</div>' +
         '<div class="table-scroll" style="max-height:220px"><table style="min-width:700px"><thead><tr><th></th><th>รายการ</th><th class="mono">จำนวนรับ</th><th class="mono">มูลค่า</th></tr></thead><tbody>' +
         ryMerge(g.rows).map(function(r){
@@ -4674,8 +4699,10 @@
         '<div class="table-tools"><label class="q-field">ชนิดเอกสาร <select class="search field-select" data-rf="kind"><option value="drug"' + (d.kind !== 'non' ? ' selected' : '') + '>รย. (ต่อจาก ย.)</option><option value="non"' + (d.kind === 'non' ? ' selected' : '') + '>รยว. (ต่อจาก ยว.)</option></select></label>' +
           F(k.r + '. เลขที่', 'rNo', ' style="width:100px"') + F('วันที่', 'rDate', ' type="date"') + '</div>' +
         '<div class="table-tools">' +
-          (hist.length ? '<label class="q-field">ดึงจากบันทึกในโปรแกรม <select class="search field-select" data-rhist><option value="">— พิมพ์เอง —</option>' + hist.map(function(x){ return '<option value="' + esc(qKey(x)) + '">' + esc(k.k + '.' + x.memo.kNo + ' · ' + x.company + (x.dup ? ' · ' + x.dup : '')) + '</option>'; }).join('') + '</select></label>' : '') +
+          (hist.length ? '<label class="q-field">ดึงจากบันทึกในโปรแกรม <input class="search" type="search" id="ry-hist" data-rhist list="ry-hist-opts" autocomplete="off" placeholder="พิมพ์เลข ' + k.k + '. / บริษัท / ชื่อยา แล้วเลือก" value="' + esc(ryKLabel(d)) + '" style="width:min(520px,60vw)"></label>' +
+            '<datalist id="ry-hist-opts">' + hist.map(function(h){ return '<option value="' + esc(h.text) + '"></option>'; }).join('') + '</datalist>' : '') +
           F(k.k + '. เลขที่', 'kNo', ' style="width:100px" placeholder="0627/2569"') + F(k.k + '. ลงวันที่', 'kDate', ' type="date"') + '</div>' +
+        '<div class="table-note" id="ry-kwarn" role="status" style="margin:0 0 12px">' + ryKWarn(d) + '</div>' +
         '<div class="table-tools">' + F('ผู้จำหน่าย', 'company', ' style="width:320px"') + F('เอกสารเลขที่', 'bill', ' style="width:150px"') + F('เอกสารลงวันที่', 'billDate', ' type="date"') + F('วันที่ตรวจรับ', 'inspect', ' type="date"') + '</div>' +
         '<div class="table-tools">' + F('เรื่อง', 'subj', ' style="width:300px"') + F('หมวด', 'cat', ' style="width:120px"') +
           /* แหล่งเงินของ รย. เลือกแยกจาก ภย. / ขย. / ย. (พี่โอม 25 พ.ย. 69 ข้อ 44: เงินงบประมาณบางทีมาทีหลัง ไม่ต้องย้อนแก้บันทึกขอซื้อ) · ตั้งต้นเงินบำรุง */
@@ -4775,13 +4802,29 @@
       clearTimeout(ryTimer); ryTimer = setTimeout(memoSaveSet, 400);
     }
     function sum(){ var d = ryState.d, g = d ? ryGroup(d.no) : null, el = document.getElementById('ry-sum'); if(g && el) el.innerHTML = rySumHtml(g, d); }
+    /* พิมพ์เลข ขย. หรือชื่อบริษัท = ช่องดึงบันทึกขึ้นใบที่ตรง และคำเตือนเปลี่ยนตาม */
+    function kSync(){ var h = document.getElementById('ry-hist'), w = document.getElementById('ry-kwarn'); if(h) h.value = ryKLabel(ryState.d); if(w) w.innerHTML = ryKWarn(ryState.d); }
+    /* เลือกจากรายการ = ตรงทั้งบรรทัด · พิมพ์แล้วกด Enter / ออกจากช่อง (done) = รับเมื่อเหลือใบเดียวที่ตรง */
+    function kPick(t, done){
+      var q = findNorm(t.value).trim(), all = ryHist(ryState.d), hit = all.filter(function(x){ return x.text === t.value; });
+      if(!hit.length && done && q) hit = all.filter(function(x){ return findNorm(x.text).indexOf(q) >= 0; });
+      var h = hit.length === 1 || hit.length && hit[0].text === t.value ? hit[0] : null, d = ryState.d, m = h && h.x.memo; if(!m) return;
+      d.kNo = memoPadNo(ryKNo(h.x)); d.kDate = m.kDate || ''; if(m.fund === 'budget') d.fund = 'budget';
+      if(m.committee && m.committee.filter(Boolean).length) d.committee = memoSeats(m.committee);
+      keep(); renderRy();
+    }
+    /* กดที่ช่อง = ว่างไว้ให้เห็นรายการทั้งหมด · ออกจากช่องโดยไม่เลือก = กลับเป็นใบเดิม */
+    box.addEventListener('focusin', function(e){ if(e.target.id === 'ry-hist') e.target.value = ''; });
+    box.addEventListener('focusout', function(e){ if(e.target.id === 'ry-hist' && ryState.d) e.target.value = ryKLabel(ryState.d); });
     box.addEventListener('input', function(e){
       var t = e.target;
       if(t.id === 'ry-q'){ ryState.q = t.value; ryDraw(); return; }
-      if(t.hasAttribute('data-rf') && t.getAttribute('data-rf') !== 'kind'){ ryState.d[t.getAttribute('data-rf')] = t.value; keep(); sum(); }
+      if(t.hasAttribute('data-rf') && t.getAttribute('data-rf') !== 'kind'){ ryState.d[t.getAttribute('data-rf')] = t.value; keep(); sum(); if(/^(kNo|company)$/.test(t.getAttribute('data-rf'))) kSync(); }
+      else if(t.id === 'ry-hist') kPick(t);
     });
     box.addEventListener('change', function(e){
       var t = e.target, d = ryState.d; if(!d) return;
+      if(t.id === 'ry-hist'){ if(t.value !== ryKLabel(d)) kPick(t, true); return; }
       if(t.getAttribute('data-rf') === 'kind'){
         var was = ryKind(d);
         if(d.done){ d.issued = d.issued || { no:String(d.rNo || '').trim() }; d.issued.r = ryIssuedIn(d); }   /* จำเล่มเดิมก่อนเปลี่ยนชนิด */
@@ -4796,9 +4839,6 @@
         keep(); sum();
       } else if(t.hasAttribute('data-rw')){
         d.committee[Number(t.getAttribute('data-rw'))] = t.value; ryState.msg = ''; keep(); sum();
-      } else if(t.hasAttribute('data-rhist') && t.value){
-        var doc = qFind(t.value), m = doc && doc.memo;
-        if(m){ d.kNo = m.kNo || ''; d.kDate = m.kDate || ''; if(m.fund === 'budget') d.fund = 'budget'; if(m.committee && m.committee.filter(Boolean).length) d.committee = memoSeats(m.committee); keep(); renderRy(); }
       }
     });
     box.addEventListener('click', function(e){
