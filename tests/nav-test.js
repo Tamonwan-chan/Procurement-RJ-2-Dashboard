@@ -112,6 +112,8 @@ const ok = (c, m) => { console.log((c ? '  ✓ ' : '  ✗ ') + m); if(c) passes+
   I.get('ryState').open = false; I.get('renderRy')();
   click('cr'); t = scrolled.pop();
   ok(!$('ry-box').hidden && t === $('cr-panel') && onIds().join() === 'ry-box', 'รายงานเจ้าหนี้ opens the รย. page at the creditor report');
+  ok(I.get('ryState').top === 'done', 'รายงานเจ้าหนี้: issued รย. on top of the list (#85)');
+  click('ry'); ok(I.get('ryState').top === 'new', 'รย. menu: not-issued deliveries on top (#85)'); click('cr'); scrolled.length = 0;
   click('rate'); $('quote-ry').click();
   ok(onIds().join() === 'ry-box', '"ออกบันทึกตรวจรับ" button goes to the รย. page');
 

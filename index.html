@@ -408,6 +408,9 @@
   .si.on button:hover{ color:inherit; }
   .side .si.soon{ color:var(--ink-faint); font-style:italic; cursor:default; }
   .side .si.find-go{ padding:3px 8px; margin:2px 0 6px; border:1px solid var(--border); color:var(--ink); font-weight:600; }
+  #ry-groups:empty{ display:none; }
+  #ry-list .ry-grp th{ position:static; text-align:left; font-size:14px; padding:10px; color:var(--ink); background:var(--surface-2,#eef3f8); }
+  #ry-list .ry-grp th span{ font-weight:400; color:var(--ink-muted); }
   #find-table td{ vertical-align:top; white-space:normal; padding:7px 8px; }
   #find-table td.mono{ white-space:nowrap; }
   #find-panel thead th{ padding:9px 8px; }
@@ -928,7 +931,7 @@
 
   /* VERSION: รุ่นที่ขึ้นหน้าจริง แสดงใต้ชื่อโปรแกรมและท้ายหน้า
      แก้ทุกครั้งที่ติด tag ออกรุ่นใหม่บน master (เช่น v2.0.1) ให้ตรงกับ tag */
-  var APP_VERSION = { tag:'v3.2.4', date:'30 ธ.ค. 2569' };
+  var APP_VERSION = { tag:'v3.2.5', date:'30 ธ.ค. 2569' };
 
   /* CREDIT: ห้ามลบหรือแก้ไข */
   var CREDIT = {
@@ -4483,7 +4486,7 @@
      กรอกเอง: เลขที่ รย. (รันตาม พ.ศ. เริ่มใหม่ 1 ม.ค. เหมือน ภย. · พี่โอม 18 พ.ย. 69) · วันที่ · เลขที่ / วันที่ ขย. · วันที่เอกสารส่งของ · เลือกกรรมการ 3 ช่อง (พี่โอม 6 พ.ย. 69: ช่องเลือกเหมือนหน้า ภย. ตั้งต้นจากชุดล่าสุด)
      พี่โอมยืนยัน 6 พ.ย. 69: ย. 1 ใบส่งรอบเดียว จึงไม่ต้องรวมหลายการรับ */
   var RY_LINE = 'โรงพยาบาลราชวิถี 2 (รังสิต)  กลุ่มงานเภสัชกรรม  โทร   02-592-9550  ต่อ   70006', RY_LIST_MAX = 100;
-  var ryState = { open:false, q:'', d:null, msg:'' }, ryTimer;
+  var ryState = { open:false, q:'', d:null, msg:'', top:'new' }, ryTimer;
   /* note อาจต่อท้ายชื่อบริษัทด้วยเลขบิล: ตัดให้เหลือชื่อ (แก้ในช่องได้) */
   /* ชื่อผู้จำหน่ายจาก PO_inven: company_dspname ว่างในการรับ 101 จึงมาจาก note ที่มีเลขบิลต่อท้าย ("… จำกัด Bill No.IV…")
      ตัดหลัง "จำกัด" ตัวสุดท้ายของชื่อ · ห้างหุ้นส่วนจำกัด มีคำว่า จำกัด อยู่หน้าชื่อ จึงแยกคำหน้าออกก่อน แล้วตัดที่เลขบิล / เลขที่ / IV… / ย. แทน
@@ -4577,9 +4580,35 @@
       (w.length ? '<br><b class="pt-up">' + w.map(esc).join(' · ') + '</b>' : '') + (ryState.msg ? shMsgHtml(ryState.msg) : '');
   }
   function crPickedN(){ var n = Object.keys(crState.pick).length; return n ? '(' + n + ' ใบ)' : '(ยังไม่ได้ติ๊ก)'; }
-  function ryListHtml(){
-    var q = findNorm(ryState.q).trim(), cur = ryState.d && ryState.d.no, done = memoSet.ry || {};
-    var all = ryGroups().filter(function(g){
+  /* ใบที่ออก รย. / รยว. แล้วอยู่เป็นกลุ่มของแต่ละเล่ม เรียงตามเลข ล่าสุดอยู่บน · ยังไม่ออก = เรียงตามวันที่รับแบบเดิม (พี่โอม 30 ธ.ค. 69 · ข้อ 2.95 · #85)
+     กลุ่มบนสุด (ryState.top): เมนู รย. = ยังไม่ออก · เมนูรายงานเจ้าหนี้ = ออกแล้ว (ค่าตั้งต้น รอคำตอบข้อ 104)
+     การรับก่อนเริ่มใช้โปรแกรมนับเป็นยังไม่ออกทั้งหมด กลุ่มนี้จึงยาว: จำกัดแถวแยกแต่ละกลุ่ม และมีปุ่มไปแต่ละกลุ่มเหนือตาราง */
+  function rySplit(all){
+    var by = { 'new':[], r:[], rv:[] }, done = memoSet.ry || {};
+    function no(g){ var m = /(\d+)\s*\/\s*(\d{4})/.exec(String(done[g.no].rNo || '')); return m ? Number(m[2]) * 1e6 + Number(m[1]) : 0; }
+    all.forEach(function(g){ var s = done[g.no]; by[!s || !s.done ? 'new' : s.kind === 'non' ? 'rv' : 'r'].push(g); });
+    function late(a, b){ return no(b) - no(a); }
+    by.r.sort(late); by.rv.sort(late);
+    return (ryState.top === 'done' ? ['r', 'rv', 'new'] : ['new', 'r', 'rv']).filter(function(k){ return by[k].length; })
+      .map(function(k){ return { key:k, name:k === 'new' ? 'ยังไม่ออก รย. / รยว.' : 'ออกแล้ว ' + (k === 'r' ? 'รย.' : 'รยว.'), rows:by[k] }; });
+  }
+  function ryDraw(keep){
+    var ls = document.getElementById('ry-list'); if(!ls) return;
+    var y = ls.scrollTop; ls.innerHTML = ryListHtml(); ls.scrollTop = keep ? y : 0;
+    document.getElementById('ry-groups').innerHTML = ryGroupsHtml();
+  }
+  function ryTop(v){ if(ryState.top === v) return; ryState.top = v; if(ryState.open) ryDraw(); }
+  function ryJump(k){
+    var ls = document.getElementById('ry-list'), row = ls.querySelector('[data-rgrp="' + k + '"]'), head = ls.querySelector('thead');
+    if(row) ls.scrollTop = row.offsetTop - (head ? head.offsetHeight : 0);
+  }
+  function ryGroupsHtml(){
+    var gs = rySplit(ryShown()); if(gs.length < 2) return '';
+    return '<span class="table-note" style="margin:0">ไปที่</span>' + gs.map(function(x){ return '<button type="button" class="btn-ghost" data-rgo="' + x.key + '">' + esc(x.name) + ' (' + x.rows.length.toLocaleString('en-US') + ')</button>'; }).join('');
+  }
+  function ryShown(){
+    var q = findNorm(ryState.q).trim(), done = memoSet.ry || {};
+    return ryGroups().filter(function(g){
       if(crState.only && !crCan(done[g.no])) return false;
       if(crState.picked && Object.keys(crState.pick).length && !crState.pick[g.no]) return false;   /* เฉพาะที่ติ๊กไว้ · ไม่ได้ติ๊กสักใบ = แสดงทั้งหมด */
       if(!q) return true;
@@ -4589,8 +4618,11 @@
         (s && String(s.rNo || '').trim() ? ' ' + k.r + '.' + String(s.rNo).trim() : '') + (s && s.kNo ? ' ' + k.k + '.' + String(s.kNo).trim() : '') +
         (s && s.cr ? ' ภ-' + s.cr.no + ' ' + crLabel(s.cr) : '')).indexOf(q) >= 0;
     });
+  }
+  function ryListHtml(){
+    var cur = ryState.d && ryState.d.no, done = memoSet.ry || {};
     /* พี่โอม 18 พ.ย. 69: สถานะ รย. ย้ายมาหน้าแถวพร้อมช่องติ๊กทำรายงานเจ้าหนี้ · เลขรายงานอยู่ท้ายแถว (#55) */
-    var rows = all.slice(0, RY_LIST_MAX).map(function(g){
+    function row(g){
       var s = done[g.no], names = g.rows.map(function(r){ return r.name; }), can = crCan(s);
       return '<tr' + (g.no === cur ? ' style="background:var(--surface-2,#eef3f8)"' : '') + '>' +
         '<td><input type="checkbox" data-cr="' + esc(g.no) + '"' + (can ? (crState.pick[g.no] ? ' checked' : '') : ' disabled') + ' aria-label="ติ๊กทำรายงานเจ้าหนี้" title="' + (can ? 'ติ๊กเพื่อทำรายงานเจ้าหนี้การค้า' : s && s.cr ? 'ทำรายงานเจ้าหนี้แล้ว' : 'ออก รย. / รยว. ก่อน จึงทำรายงานเจ้าหนี้ได้') + '"></td>' +
@@ -4599,10 +4631,14 @@
         '<td style="white-space:nowrap">' + esc(memoDateTh(ryIso(g.date))) + '</td><td class="mono">' + esc(g.no) + '</td><td>' + esc(g.company) + '</td><td class="mono">' + esc(g.inv) + '</td>' +
         '<td>' + ryMerge(g.rows).length + ' · ' + esc(names[0]) + (names.length > 1 ? ' …' : '') + '</td><td class="mono">' + fmt2(g.rows.reduce(function(a, r){ return a + (r.value || 0); }, 0)) + '</td>' +
         '<td style="white-space:nowrap">' + (s && s.cr ? '<b>รายงาน ' + esc(crLabel(s.cr)) + '</b>' : '') + '</td></tr>';
+    }
+    var rows = rySplit(ryShown()).map(function(x){
+      return '<tr class="ry-grp" data-rgrp="' + x.key + '"><th colspan="10" scope="colgroup">' + esc(x.name) + ' <span>' + x.rows.length.toLocaleString('en-US') + (x.key === 'new' ? ' ครั้ง · เรียงตามวันที่รับ' : ' ใบ · เลขล่าสุดอยู่บน') + '</span></th></tr>' +
+        x.rows.slice(0, RY_LIST_MAX).map(row).join('') +
+        (x.rows.length > RY_LIST_MAX ? '<tr><td colspan="10" class="table-note" style="padding:10px">แสดง ' + RY_LIST_MAX + ' แถวแรกจาก ' + x.rows.length.toLocaleString('en-US') + ' แถวของกลุ่มนี้ · ค้นหาเพื่อดูเพิ่ม</td></tr>' : '');
     }).join('');
     return '<table style="min-width:1100px"><thead><tr><th title="ติ๊กทำรายงานเจ้าหนี้">เจ้าหนี้</th><th>สถานะ</th><th></th><th>วันที่รับ</th><th>เลขที่รับ</th><th>ผู้จำหน่าย</th><th>เลขที่เอกสาร</th><th>รายการ</th><th class="mono">มูลค่า</th><th>รายงานเจ้าหนี้</th></tr></thead><tbody>' +
-      (rows || '<tr><td colspan="10" class="table-note" style="padding:10px">' + (crState.only ? 'ไม่มีการรับที่ออก รย. แล้วและยังไม่ได้ทำรายงานเจ้าหนี้' : 'ไม่พบการรับที่ตรงกับคำค้น') + '</td></tr>') + '</tbody></table>' +
-      (all.length > RY_LIST_MAX ? '<div class="table-note" style="margin:6px 0 0">แสดง ' + RY_LIST_MAX + ' ครั้งล่าสุดจาก ' + all.length + ' ครั้ง · ค้นหาเพื่อดูเพิ่ม</div>' : '');
+      (rows || '<tr><td colspan="10" class="table-note" style="padding:10px">' + (crState.only ? 'ไม่มีการรับที่ออก รย. แล้วและยังไม่ได้ทำรายงานเจ้าหนี้' : 'ไม่พบการรับที่ตรงกับคำค้น') + '</td></tr>') + '</tbody></table>';
   }
   function renderRy(){
     var box = document.getElementById('ry-box'); box.hidden = !ryState.open;
@@ -4621,7 +4657,8 @@
         '<label class="check"><input type="checkbox" id="cr-only"' + (crState.only ? ' checked' : '') + '> เฉพาะที่ออก รย. แล้ว ยังไม่ได้ทำรายงานเจ้าหนี้</label>' +
         /* พี่โอม 1 ธ.ค. 69 (ข้อ 2.58): ดูเฉพาะแถวที่ติ๊กทำรายงานเจ้าหนี้ แบบช่อง "เฉพาะรายการที่ขึ้น สั่งซื้อ" ในหน้าใบเสนอราคา · ไม่ได้ติ๊กสักใบ = แสดงทั้งหมด */
         '<label class="check"><input type="checkbox" id="cr-picked"' + (crState.picked ? ' checked' : '') + '> เฉพาะที่ติ๊กทำรายงานเจ้าหนี้ <span id="cr-picked-n">' + crPickedN() + '</span></label></div>' +
-      '<div class="table-scroll" id="ry-list" style="max-height:280px">' + ryListHtml() + '</div>' +
+      '<div class="table-tools" id="ry-groups" role="group" aria-label="ไปที่กลุ่ม">' + ryGroupsHtml() + '</div>' +
+      '<div class="table-scroll" id="ry-list" style="max-height:360px">' + ryListHtml() + '</div>' +
       '<div id="cr-panel">' + crPanelHtml() + '</div>';
     if(d && g){
       var k = ryKind(d);
@@ -4740,7 +4777,7 @@
     function sum(){ var d = ryState.d, g = d ? ryGroup(d.no) : null, el = document.getElementById('ry-sum'); if(g && el) el.innerHTML = rySumHtml(g, d); }
     box.addEventListener('input', function(e){
       var t = e.target;
-      if(t.id === 'ry-q'){ ryState.q = t.value; document.getElementById('ry-list').innerHTML = ryListHtml(); return; }
+      if(t.id === 'ry-q'){ ryState.q = t.value; ryDraw(); return; }
       if(t.hasAttribute('data-rf') && t.getAttribute('data-rf') !== 'kind'){ ryState.d[t.getAttribute('data-rf')] = t.value; keep(); sum(); }
     });
     box.addEventListener('change', function(e){
@@ -4765,7 +4802,8 @@
       }
     });
     box.addEventListener('click', function(e){
-      var b = e.target.closest('[data-rp],[data-ract]'); if(!b) return;
+      var b = e.target.closest('[data-rp],[data-ract],[data-rgo]'); if(!b) return;
+      if(b.hasAttribute('data-rgo')){ ryJump(b.getAttribute('data-rgo')); return; }
       if(b.hasAttribute('data-rp')) ryPick(b.getAttribute('data-rp'));
       else if(b.getAttribute('data-ract') === 'close'){ ryState.open = false; ryState.d = null; renderRy(); }
       else if(b.getAttribute('data-ract') === 'export') ryExport();
@@ -5043,12 +5081,12 @@
     });
     box.addEventListener('change', function(e){
       var t = e.target;
-      if(t.id === 'cr-only'){ crState.only = t.checked; document.getElementById('ry-list').innerHTML = ryListHtml(); return; }
-      if(t.id === 'cr-picked'){ crState.picked = t.checked; document.getElementById('ry-list').innerHTML = ryListHtml(); return; }
+      if(t.id === 'cr-only'){ crState.only = t.checked; ryDraw(); return; }
+      if(t.id === 'cr-picked'){ crState.picked = t.checked; ryDraw(); return; }
       if(t.hasAttribute('data-cr')){
         if(t.checked) crState.pick[t.getAttribute('data-cr')] = 1; else delete crState.pick[t.getAttribute('data-cr')]; crState.msg = '';
         var pn = document.getElementById('cr-picked-n'); if(pn) pn.textContent = crPickedN();
-        if(crState.picked && !t.checked){ var ls = document.getElementById('ry-list'), top = ls.scrollTop; ls.innerHTML = ryListHtml(); ls.scrollTop = top; }   /* เอาติ๊กออก = แถวหายจากรายการที่ติ๊ก · ออกหมด = แสดงทั้งหมด */
+        if(crState.picked && !t.checked) ryDraw(true);   /* เอาติ๊กออก = แถวหายจากรายการที่ติ๊ก · ออกหมด = แสดงทั้งหมด */
         crPanel(); return;
       }
       if(t.hasAttribute('data-cfine')){ crPanel(); return; }
@@ -7163,8 +7201,8 @@
       'memo-p':   { page:'memo', act:function(){ memoGo('[data-f="pNo"]'); } },
       'memo-k':   { page:'memo', act:function(){ memoGo('[data-f="kNo"]'); } },
       'memo-y':   { page:'memo', act:function(){ memoGo('[data-act="exp-y"]'); } },
-      ry:         { page:'ry' },
-      cr:         { page:'ry', act:function(){ goTo($('cr-panel')); } },
+      ry:         { page:'ry', act:function(){ ryTop('new'); } },
+      cr:         { page:'ry', act:function(){ ryTop('done'); goTo($('cr-panel')); } },
       egp:        { page:'egp', act:function(){ focusQuiet($('egp-q')); } },
       rate:{ page:'rate' }, item:{ page:'item' }, rep:{ page:'rep' }, kpi:{ page:'kpi' }, top10:{ page:'top10' }, edned:{ page:'edned' },
       value:{ page:'value' }, gpu:{ page:'gpu' }, plantop:{ page:'plantop' }, po:{ page:'po' }, disp:{ page:'disp' },
@@ -7213,7 +7251,7 @@
     navGo = go;
     function pageFromUrl(){ var p = (location.hash || '').slice(1); return FIRST[p] ? p : null; }
     function startPage(){ var p = pageFromUrl(); if(!p){ try{ p = localStorage.getItem(LS); }catch(e){} } return FIRST[p] ? p : DEF; }
-    function back(){ var p = pageFromUrl(); if(p && p !== cur){ enter(p, true); mark(FIRST[p]); } }
+    function back(){ var p = pageFromUrl(); if(p && p !== cur){ enter(p, true); mark(FIRST[p]); if(p === 'ry') ryTop('new'); } }
     nav.addEventListener('click', function(e){ var b = e.target.closest('[data-go]'); if(b) go(b.getAttribute('data-go')); });
     window.addEventListener('popstate', back);
     window.addEventListener('hashchange', back);

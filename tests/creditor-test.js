@@ -188,5 +188,32 @@ let fails = 0; const ok = (c, m) => { console.log((c ? '  ✓ ' : '  ✗ ') + m)
     ms5.ry.P005.company = 'หจก. ชื่อที่พิมพ์เอง';
     ok(I.get('crRow')('P005').company === 'หจก. ชื่อที่พิมพ์เอง', 'a name typed by hand is kept');
   }
+  /* issued รย. / รยว. in their own groups by number, latest first (his request 30 Dec 69, Q&A 2.95, #85, made-up data) */
+  {
+    const st = I.get('state'), ms = I.get('memoSeed')(), rs = I.get('ryState'), cs = I.get('crState'), keep = st.lookups.po;
+    const po = (no, date) => ({ no, date, company:'บริษัท ทดสอบ ' + no + ' จำกัด', inv:'B-' + no, id:'1', name:'DRUG ' + no, qty:1, value:20 });
+    st.lookups.po = [po('A1', 20261228), po('A2', 20261225), po('A3', 20261230), po('A4', 20270104), po('A5', 20261226), po('A6', 20261201), po('A7', 20261220)];
+    ms.ry = { A1:rec('A1', '0099/2569', '0001/2570'), A2:rec('A2', '0101/2569', '0002/2570'), A4:rec('A4', '0001/2570', '0003/2570'),
+      A5:rec('A5', '0075/2569', '0004/2570', 'non'), A7:Object.assign(rec('A7', '0102/2569', '0005/2570'), { done:false }) };
+    I.set('memoSet', ms); rs.d = null; rs.q = ''; rs.top = 'new'; cs.only = false; cs.picked = false; cs.pick = {}; rs.open = true; I.get('renderRy')();
+    const L = () => d.getElementById('ry-list'), rows = () => [...L().querySelectorAll('[data-rp]')].map(b => b.getAttribute('data-rp')).join();
+    const heads = () => [...L().querySelectorAll('[data-rgrp]')].map(x => x.textContent.replace(/\s+/g, ' ').trim()), jumps = () => [...d.querySelectorAll('#ry-groups [data-rgo]')];
+    ok(rows() === 'A3,A7,A6,A4,A2,A1,A5', 'รย. menu: not issued first by delivery date, then รย. by number (new year on top), then รยว. (' + rows() + ')');
+    ok(heads().length === 3 && /^ยังไม่ออก.*3/.test(heads()[0]) && /^ออกแล้ว รย\..*3/.test(heads()[1]) && /^ออกแล้ว รยว\..*1/.test(heads()[2]), 'each group has a heading with its count (' + heads().join(' | ') + ')');
+    I.get('ryTop')('done');
+    ok(rows() === 'A4,A2,A1,A5,A3,A7,A6', 'รายงานเจ้าหนี้ menu: issued first (' + rows() + ')');
+    ok(jumps().map(b => b.getAttribute('data-rgo')).join() === 'r,rv,new' && /3/.test(jumps()[0].textContent), 'one jump button per group, in the order shown');
+    L().scrollTop = 0; Object.defineProperty(L().querySelector('[data-rgrp="new"]'), 'offsetTop', { value:500 });
+    jumps()[2].click(); ok(L().scrollTop > 300, 'jump button scrolls the list to its group (' + L().scrollTop + ')');
+    const find = q => { const b = d.getElementById('ry-q'); b.value = q; b.dispatchEvent(new w.Event('input', { bubbles:true })); };
+    find('0101'); ok(rows() === 'A2' && heads().length === 1 && !jumps().length, 'search: only the group that has a match, no jump buttons for one group');
+    find('ไม่มีคำนี้'); ok(!heads().length && !jumps().length && /ไม่พบ/.test(L().textContent), 'no match: no empty headings');
+    find(''); cs.only = true; I.get('renderRy')(); ok(rows() === 'A4,A2,A1,A5' && heads().length === 2, 'only-unreported filter: the not-issued group goes away');
+    cs.only = false;
+    for(let i = 0; i < 130; i++) st.lookups.po.push(po('Z' + i, 20261001));
+    I.get('ryTop')('new'); I.get('renderRy')();
+    ok(/ยังไม่ออก.*133/.test(heads()[0]) && L().querySelectorAll('[data-rp]').length === 104 && /แสดง 100/.test(L().textContent) && /A4/.test(rows()), 'long not-issued group is cut at 100 on its own, issued ones still listed');
+    st.lookups.po = keep; rs.top = 'new';
+  }
   console.log(fails ? fails + ' failed' : 'all passed'); process.exit(fails ? 1 : 0);
 })().catch(e => { console.error(e); process.exit(1); });
