@@ -188,6 +188,39 @@ let fails = 0; const ok = (c, m) => { console.log((c ? '  ✓ ' : '  ✗ ') + m)
     ms5.ry.P005.company = 'หจก. ชื่อที่พิมพ์เอง';
     ok(I.get('crRow')('P005').company === 'หจก. ชื่อที่พิมพ์เอง', 'a name typed by hand is kept');
   }
+  /* รย. page says why an issued รย. is missing: older PO_inven on this device (his question 29 Dec 69, Q&A 2.87, made-up data) */
+  {
+    const st = I.get('state'), ms = I.get('memoSeed')(), rs = I.get('ryState'), cs = I.get('crState');
+    const po = (no, date) => ({ no, date, company:'บริษัท ทดสอบ ' + no + ' จำกัด', inv:'B-' + no, id:'1', name:'DRUG ' + no, qty:1, value:20 });
+    const at = (no, rNo, inspect) => Object.assign(rec(no, rNo, '0099/2570'), { inspect });
+    const keep = st.lookups.po;
+    st.lookups.po = [po('N1', 20261215), po('N0', 20261103)];
+    ms.ry = { N1:at('N1', '0901/2569', '2026-12-15'), N2:at('N2', '0902/2569', '2026-12-22'), N3:at('N3', '0903/2569', '2026-12-28'), OLD:at('OLD', '0500/2569', '2026-10-05') };
+    I.set('memoSet', ms); rs.d = null; rs.q = ''; cs.only = false; cs.picked = false; rs.open = true; I.get('renderRy')();
+    const miss = () => d.getElementById('ry-miss').textContent, find = q => { const b = d.getElementById('ry-q'); b.value = q; b.dispatchEvent(new w.Event('input', { bubbles:true })); };
+    ok(/2 ใบ/.test(miss()) && /15 ธ\.ค\. 69/.test(miss()) && /ตั้งแต่ 1 ธ\.ค\. 69/.test(miss()), 'รย. page: 2 newer รย. not in PO_inven, last delivery date and export range named');
+    find('0902');
+    ok(/รย\.0902\/2569 ออกแล้ว/.test(miss()) && /22 ธ\.ค\. 69/.test(miss()), 'searching a รย. that is not in PO_inven says it is issued and what to drop');
+    find('0500');
+    ok(/รย\.0500\/2569 ออกแล้ว/.test(miss()) && /ตั้งแต่ 1 ต\.ค\. 69/.test(miss()), 'older missing รย.: export range starts at its own month');
+    find('0901'); ok(miss() === '', 'nothing extra when the รย. is in the list');
+    find('ไม่มีคำนี้'); ok(/ไม่พบ "ไม่มีคำนี้"/.test(d.getElementById('ry-list').textContent) && miss() === '', 'no match at all: the search text is named');
+    cs.only = true; find('ไม่มีคำนี้'); ok(/ตัวกรอง/.test(d.getElementById('ry-list').textContent), 'no match with a filter ticked: says the filter is on');
+    cs.only = false; find('');
+    st.lookups.po.push(po('N2', 20261222), po('N3', 20261228)); I.get('renderRy')();
+    ok(miss() === '' && /รย\.0903/.test(d.getElementById('ry-list').textContent), 'newer PO_inven dropped: notice gone, the รย. are in the list (an old missing one alone does not nag)');
+    /* a gap inside the file: receipts of early Dec gone, later ones there (รย.1417 on one PC, 30 Dec 69, Q&A 2.97) */
+    ms.ry.E1 = at('E1', '0890/2569', '2026-12-04'); ms.ry.NOV = at('NOV', '0880/2569', '2026-11-20'); I.get('renderRy')();
+    ok(/2 ใบ/.test(miss()) && /28 ธ\.ค\. 69/.test(miss()) && /ตั้งแต่ 1 พ\.ย\. 69/.test(miss()), 'รย. of this and last month missing in the middle of the file are counted, export range covers them, the Oct one does not nag');
+    delete ms.ry.NOV; I.get('renderRy')();
+    ok(/1 ใบ/.test(miss()) && /ตั้งแต่ 1 ธ\.ค\. 69/.test(miss()), 'only early Dec missing: export from 1 Dec');
+    st.lookups.po.push(po('J1', 20270104)); I.get('renderRy')();
+    ok(/1 ใบ/.test(miss()) && /ตั้งแต่ 1 ธ\.ค\. 69/.test(miss()), 'file already in January: a missing Dec รย. is still counted');
+    st.lookups.po.pop(); delete ms.ry.E1;
+    st.lookups.po = []; I.get('renderRy')();
+    ok(/เครื่องนี้ยังไม่มีไฟล์ PO_inven/.test(d.getElementById('ry-box').textContent) && /4 ใบ/.test(d.getElementById('ry-box').textContent), 'no PO_inven at all: says so and that 4 รย. are already issued');
+    st.lookups.po = keep;
+  }
   /* issued รย. / รยว. in their own groups by number, latest first (his request 30 Dec 69, Q&A 2.95, #85, made-up data) */
   {
     const st = I.get('state'), ms = I.get('memoSeed')(), rs = I.get('ryState'), cs = I.get('crState'), keep = st.lookups.po;
