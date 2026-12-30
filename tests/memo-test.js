@@ -498,6 +498,19 @@ h.load({ inside:true }).then(function(p){
     all = fs('');
     ok(all.length === 6 && all[0][3] === 'รย.1401/2569' && all[2][0].indexOf('WM010-70') === 0 && all[3][3] === 'รยว.0051/2569' && all[4][0].indexOf('W313-69') === 0, 'sorted by date together with the quotes');
     ok(/^ทั้งหมด 6 รายการ ใน 4 ใบ/.test(p.document.getElementById('find-count').textContent), 'counted with the quotes');
+
+    /* เลข ขย. ซ้ำกับใบของบริษัทอื่น (ผู้ใช้แจ้ง 30 ธ.ค. 69 · ข้อ 2.94 · #84): เดิมไปซ้อนใต้ใบเสนอราคาที่ไม่ใช่ของตัวเอง */
+    scope = 'document search: รย. citing another company\'s ขย.';
+    ryT['PN-6'] = { no:'PN-6', kind:'drug', rNo:'1404/2569', kNo:'0054/2570', company:'บริษัท เอฟ จำกัด', inspect:'2026-11-18', done:true, total:2000, items:['TESTITEM F'] };
+    r = fs('รย.1404');
+    ok(r.length === 1 && r[0][0].indexOf('ไม่มีใบเสนอราคา') === 0 && r[0][0].indexOf('บริษัท เอฟ จำกัด') > 0 && r[0][3] === 'รย.1404/2569' && r[0][4] === 'TESTITEM F', 'has its own row with its own company and item');
+    ok(/เลข ขย\. ซ้ำกับ W313-69/.test(r[0][2]), 'the row says whose ขย. number it is');
+    r = fs('W313');
+    ok(r.some(function(x){ return x[3] === 'รย.1400/2569 · รย.1403/2569'; }) && !r.some(function(x){ return x[0].indexOf('W313-69') === 0 && /1404/.test(x[3]); }), 'not listed under the other company\'s quote');
+    ryT['PN-6'].company = 'เบอร์ลิน (ประเทศไทย)'; ok(fs('รย.1404')[0][0].indexOf('W313-69') === 0, 'company typed a little differently: still the same quote');
+    ryT['PN-6'].company = 'ผู้แทนจำหน่ายอื่น'; ryT['PN-6'].items = ['AMLOPINE 10']; ok(fs('รย.1404')[0][0].indexOf('W313-69') === 0, 'other company name but an item of the quote: still the same quote');
+    delete ryT['PN-6'];
+
     I.set('quoteHist', { slot:'_quotes', next:{}, docs:[] });
     eq(fs('รย.1401').length, 2, 'found with no quote history at all');
 
