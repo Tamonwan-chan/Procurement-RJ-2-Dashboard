@@ -240,5 +240,42 @@ let fails = 0; const ok = (c, m) => { console.log((c ? '  ✓ ' : '  ✗ ') + m)
     ok(/ยังไม่ออก.*133/.test(heads()[0]) && L().querySelectorAll('[data-rp]').length === 104 && /แสดง 100/.test(L().textContent) && /A4/.test(rows()), 'long not-issued group is cut at 100 on its own, issued ones still listed');
     st.lookups.po = keep; rs.top = 'new';
   }
+  /* "ดึงจากบันทึกในโปรแกรม" on the รย. page: only numbers really given out, searchable, warns on another company's number (his screenshot 30 Dec 69, Q&A 2.96, #86, made-up data) */
+  {
+    const st = I.get('state'), ms = I.get('memoSeed')(), rs = I.get('ryState'), cs = I.get('crState'), keep = st.lookups.po, keepQ = I.get('quoteHist');
+    const q = (no, company, drug, memo) => ({ no, series:'W', company, date:'2026-12-01', lines:[{ id:no, name:drug, qty:1, price:10 }], memo:Object.assign({ kind:'drug', lines:[] }, memo) });
+    I.set('quoteHist', { docs:[
+      q('W901-70', 'บริษัท เอเอเอ จำกัด', 'DRUG ONE', { kNo:'0001/2570', kDate:'2026-11-08' }),
+      q('W902-70', 'บริษัท บีบีบี จำกัด', 'DRUG TWO', { kNo:'0028/2570', kDate:'2026-11-19', auto:{ p:false, k:false }, issued:{ k:{ no:'0028/2570' } } }),
+      q('W903-70', 'บริษัท ซีซีซี จำกัด', 'DRUG THREE', { kNo:'0100/2570', auto:{ p:false, k:true } }),
+      q('W904-70', 'บริษัท ดีดีดี จำกัด', 'DRUG FOUR', { kNo:'0100/2570', auto:{ p:false, k:true } }),
+      q('W905-70', 'บริษัท อีอีอี จำกัด', 'DRUG FIVE', { kNo:'0001/2570', kDate:'' }),
+      q('W906-70', 'บริษัท เอเอเอ จำกัด', 'DRUG SIX', { kNo:'42/2570', kDate:'2026-11-20', auto:{ p:false, k:false }, committee:['c1', 'c2', 'c3'] }),
+      q('WM901-70', 'บริษัท เอเอเอ จำกัด', 'GLOVE', { kind:'non', kNo:'0007/2570', kDate:'2026-11-20' })] });
+    st.lookups.po = [{ no:'K1', date:20261118, company:'บริษัท เอเอเอ จำกัด', inv:'B1', id:'1', name:'DRUG ONE', qty:1, value:20 }];
+    ms.ry = { K1:Object.assign(rec('K1', '0901/2569', '0028/2570'), { company:'บริษัท เอเอเอ จำกัด' }) };
+    ms.people = ['c1', 'c2', 'c3'].map(id => ({ id, name:'ทดสอบ ' + id, roles:{ chair:true, committee:true } }));
+    I.set('memoSet', ms); rs.q = ''; rs.top = 'new'; cs.only = false; cs.picked = false; cs.pick = {}; rs.open = true; I.get('ryPick')('K1');
+    const H = () => d.getElementById('ry-hist'), opts = () => [...d.querySelectorAll('#ry-hist-opts option')].map(o => o.value), warn = () => d.getElementById('ry-kwarn').textContent;
+    const type = (el, v) => { el.value = v; el.dispatchEvent(new w.Event('input', { bubbles:true })); }, kno = () => d.querySelector('#ry-box [data-rf="kNo"]');
+    ok(!opts().some(o => /0100/.test(o)) && opts().length === 3, 'ขย. numbers only filled in by the program are not in the list (' + opts().length + ' listed)');
+    ok(/^ขย\.0042\/2570 · บริษัท เอเอเอ/.test(opts()[0]) && /^ขย\.0001/.test(opts()[1]) && /^ขย\.0028/.test(opts()[2]), 'same company first, then latest number');
+    ok(/DRUG ONE/.test(opts()[1]) && /W901-70/.test(opts()[1]), 'drug name and quote number are in the text, so typing them finds it');
+    ok(H().value === '' && /0028\/2570/.test(warn()) && /บีบีบี/.test(warn()) && /W902-70/.test(warn()), 'number of another company: warned, names whose it is');
+    type(kno(), '0001/2570');
+    ok(warn() === '' && /W901-70/.test(H().value), 'number typed right: warning gone and the box shows the matching ขย.');
+    type(kno(), '0777/2570'); ok(warn() === '' && H().value === '', 'number not in the program (issued outside): no warning');
+    H().dispatchEvent(new w.FocusEvent('focusin', { bubbles:true })); type(H(), 'DRUG'); ok(rs.d.kNo === '0777/2570', 'half-typed search changes nothing');
+    type(H(), opts()[1]);
+    ok(rs.d.kNo === '0001/2570' && rs.d.kDate === '2026-11-08' && kno().value === '0001/2570' && /W901-70/.test(H().value), 'picking fills number and date, and the box keeps showing the pick');
+    type(H(), opts()[0]); ok(rs.d.kNo === '0042/2570' && rs.d.committee.join() === 'c1,c2,c3', 'picking also takes that ขย. committee; short number padded');
+    H().dispatchEvent(new w.FocusEvent('focusin', { bubbles:true })); const blank = H().value; H().dispatchEvent(new w.FocusEvent('focusout', { bubbles:true }));
+    ok(blank === '' && /W906-70/.test(H().value), 'click empties the box to show the whole list, leaving without a pick puts it back');
+    const enter = v => { const h = H(); h.value = v; h.dispatchEvent(new w.Event('change', { bubbles:true })); };
+    enter('drug'); ok(rs.d.kNo === '0042/2570', 'Enter with several matches changes nothing');
+    enter('drug one'); ok(rs.d.kNo === '0001/2570' && /W901-70/.test(H().value), 'Enter with a single match picks it');
+    type(kno(), '0042.1/2570'); ok(/W906-70/.test(H().value) && warn() === '', 'installment number matches its main ขย.');
+    st.lookups.po = keep; I.set('quoteHist', keepQ); rs.d = null;
+  }
   console.log(fails ? fails + ' failed' : 'all passed'); process.exit(fails ? 1 : 0);
 })().catch(e => { console.error(e); process.exit(1); });
