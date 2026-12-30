@@ -5203,7 +5203,7 @@
   }
   function crPickedN(){ var n = Object.keys(crState.pick).length; return n ? '(' + n + ' ใบ)' : '(ยังไม่ได้ติ๊ก)'; }
   /* รย. ที่ออกแล้วแต่ไม่ขึ้นในรายการ (พี่โอมถาม 29 ธ.ค. 69 · ข้อ 2.87 · #80): เลข รย. มาจากข้อมูลกลาง แต่แถวมาจาก PO_inven ในเครื่องนี้ ซึ่งอาจเก่ากว่าเครื่องที่ออก
-     ไม่ได้ค้น = บอกเฉพาะใบที่ตรวจรับตั้งแต่วันรับล่าสุดในไฟล์ (ใบเก่าที่ไม่มีใน HIS แล้วไม่เตือนค้าง) · ค้นอยู่ = บอกทุกใบที่ตรงคำค้น */
+     ไม่ได้ค้น = บอกใบที่ตรวจรับตั้งแต่ต้นเดือนก่อนของวันรับล่าสุดในไฟล์ รวมใบที่ขาดกลางไฟล์ (30 ธ.ค. 69 · ข้อ 2.97 · เดิมนับเฉพาะใบที่ใหม่กว่าไฟล์) · ใบเก่ากว่านั้นไม่เตือนค้าง · ค้นอยู่ = บอกทุกใบที่ตรงคำค้น */
   function ryHay(n, s, company, inv, names){
     var k = s ? ryKind(s) : null;
     return findNorm(n + ' ' + company + ' ' + inv + ' ' + names +
@@ -5213,16 +5213,18 @@
   function ryMissHtml(){
     var groups = ryGroups(), have = {}, done = memoSet.ry || {}, q = findNorm(ryState.q).trim(), last = groups.length ? ryIso(groups[0].date) : '';
     if(!last) return '';
+    var y = Number(last.slice(0, 4)), mo = Number(last.slice(5, 7)) - 1; if(!mo){ mo = 12; y--; }
+    var since = y + '-' + (mo < 10 ? '0' : '') + mo + '-01';
     groups.forEach(function(g){ have[g.no] = 1; });
     var miss = Object.keys(done).filter(function(n){
       var s = done[n]; if(!s || !s.done || have[n]) return false;
-      return q ? ryHay(n, s, ryCo(n, s), s.bill || '', (s.items || []).join(' ')).indexOf(q) >= 0 : String(s.inspect || '') >= last;
+      return q ? ryHay(n, s, ryCo(n, s), s.bill || '', (s.items || []).join(' ')).indexOf(q) >= 0 : String(s.inspect || '') >= since;
     }).sort(function(a, b){ return String(done[b].inspect || '') < String(done[a].inspect || '') ? -1 : 1; });
     if(!miss.length) return '';
     var from = miss.reduce(function(a, n){ var v = String(done[n].inspect || ''); return v && v < a ? v : a; }, last), s = done[miss[0]];
     return '<div class="callout" style="margin:0 0 10px"><div><b>' +
       (q && miss.length === 1 ? esc(ryKind(s).r + '.' + s.rNo) + ' ออกแล้ว</b> (' + (s.inspect ? 'ตรวจรับ ' + esc(isoShortTh(s.inspect)) + ' · ' : '') + esc(ryCo(miss[0], s)) + ') แต่ไฟล์ PO_inven ในเครื่องนี้ไม่มีการรับนี้'
-        : 'รย. / รยว. ที่ออกแล้ว ' + miss.length + ' ใบ' + (q ? 'ที่ตรงคำค้น' : '') + ' ไม่อยู่ในรายการนี้</b> เพราะไฟล์ PO_inven ในเครื่องนี้มีการรับถึง ' + esc(isoShortTh(last))) +
+        : 'รย. / รยว. ที่ออกแล้ว ' + miss.length + ' ใบ' + (q ? 'ที่ตรงคำค้น' : '') + ' ไม่อยู่ในรายการนี้</b> เพราะไฟล์ PO_inven ในเครื่องนี้ไม่มีการรับของใบเหล่านี้ (รับล่าสุดในไฟล์ ' + esc(isoShortTh(last)) + ')') +
       '<br>export PO_inven จาก HIS ตั้งแต่ ' + esc(isoShortTh(from.slice(0, 8) + '01')) + ' ถึงวันนี้ แล้วลากมาวาง ถ้าในไฟล์มีการรับนั้น ใบจะขึ้นเอง ไม่ต้องออกใหม่</div></div>';
   }
   /* ใบที่ออก รย. / รยว. แล้วอยู่เป็นกลุ่มของแต่ละเล่ม เรียงตามเลข ล่าสุดอยู่บน · ยังไม่ออก = เรียงตามวันที่รับแบบเดิม (พี่โอม 30 ธ.ค. 69 · ข้อ 2.95 · #85)

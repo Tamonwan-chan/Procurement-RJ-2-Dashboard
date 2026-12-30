@@ -209,6 +209,14 @@ let fails = 0; const ok = (c, m) => { console.log((c ? '  ✓ ' : '  ✗ ') + m)
     cs.only = false; find('');
     st.lookups.po.push(po('N2', 20261222), po('N3', 20261228)); I.get('renderRy')();
     ok(miss() === '' && /รย\.0903/.test(d.getElementById('ry-list').textContent), 'newer PO_inven dropped: notice gone, the รย. are in the list (an old missing one alone does not nag)');
+    /* a gap inside the file: receipts of early Dec gone, later ones there (รย.1417 on one PC, 30 Dec 69, Q&A 2.97) */
+    ms.ry.E1 = at('E1', '0890/2569', '2026-12-04'); ms.ry.NOV = at('NOV', '0880/2569', '2026-11-20'); I.get('renderRy')();
+    ok(/2 ใบ/.test(miss()) && /28 ธ\.ค\. 69/.test(miss()) && /ตั้งแต่ 1 พ\.ย\. 69/.test(miss()), 'รย. of this and last month missing in the middle of the file are counted, export range covers them, the Oct one does not nag');
+    delete ms.ry.NOV; I.get('renderRy')();
+    ok(/1 ใบ/.test(miss()) && /ตั้งแต่ 1 ธ\.ค\. 69/.test(miss()), 'only early Dec missing: export from 1 Dec');
+    st.lookups.po.push(po('J1', 20270104)); I.get('renderRy')();
+    ok(/1 ใบ/.test(miss()) && /ตั้งแต่ 1 ธ\.ค\. 69/.test(miss()), 'file already in January: a missing Dec รย. is still counted');
+    st.lookups.po.pop(); delete ms.ry.E1;
     st.lookups.po = []; I.get('renderRy')();
     ok(/เครื่องนี้ยังไม่มีไฟล์ PO_inven/.test(d.getElementById('ry-box').textContent) && /4 ใบ/.test(d.getElementById('ry-box').textContent), 'no PO_inven at all: says so and that 4 รย. are already issued');
     st.lookups.po = keep;
