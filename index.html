@@ -979,7 +979,7 @@
 
   /* VERSION: รุ่นที่ขึ้นหน้าจริง แสดงใต้ชื่อโปรแกรมและท้ายหน้า
      แก้ทุกครั้งที่ติด tag ออกรุ่นใหม่บน master (เช่น v2.0.1) ให้ตรงกับ tag */
-  var APP_VERSION = { tag:'v3.2.6', date:'30 ธ.ค. 2569' };
+  var APP_VERSION = { tag:'v3.2.7', date:'30 ธ.ค. 2569' };
 
   /* CREDIT: ห้ามลบหรือแก้ไข */
   var CREDIT = {
@@ -1640,8 +1640,11 @@
           r.rows = all.filter(function(x){ return keep[x.year]; }); r.rowCount = r.rows.length;
         }
         if((r.slot === 'dispense' || r.slot === 'po') && state.datasets[r.slot]){
-          var months = {}; r.rows.forEach(function(x){ months[x.ym] = 1; });
-          r.rows = state.datasets[r.slot].rows.filter(function(x){ return !months[x.ym]; }).concat(r.rows);
+          /* แทนที่ทั้งเดือนที่อยู่ในไฟล์ใหม่ · PO_inven มีวันที่รับ: ถ้าไฟล์เริ่มหรือจบกลางเดือน เก็บการรับนอกช่วงวันที่ของไฟล์ไว้
+             เดิมไฟล์ที่ export เริ่มกลางเดือนลบการรับต้นเดือนทิ้ง ใบ รย. ที่ออกแล้วจึงหายจากหน้า รย. (ผู้ใช้แจ้ง 30 ธ.ค. 69 · ข้อ 2.97 · #87) */
+          var months = {}, lo = Infinity, hi = 0, nos = {};
+          r.rows.forEach(function(x){ months[x.ym] = 1; if(x.date){ lo = Math.min(lo, x.date); hi = Math.max(hi, x.date); } if(x.no) nos[x.no] = 1; });
+          r.rows = state.datasets[r.slot].rows.filter(function(x){ return !months[x.ym] || (x.date && hi && (x.date < lo || x.date > hi) && !nos[x.no]); }).concat(r.rows);
           r.rowCount = r.rows.length;
         }
       });
