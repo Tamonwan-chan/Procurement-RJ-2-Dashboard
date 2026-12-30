@@ -22,6 +22,7 @@ const ok = (c, m) => { console.log((c ? '  ✓ ' : '  ✗ ') + m); if(c) passes+
     P4:rec('P4', '0007/2569', '0003/2570', '2026-12-07', 25000, 'non')         /* รยว. */
   };
   seed.ry.P5 = Object.assign(rec('P5', '0104/2569', '0042/2570', '2026-12-08', 9000), { done:false });   /* ยังไม่ออก รย. */
+  seed.ry.P1.company = seed.ry.P2.company = 'บริษัท ทดสอบ ซอยบิล จำกัด';
   I.set('memoSet', seed);
   const $ = id => d.getElementById(id);
   const fire = (el, type) => el.dispatchEvent(new w.Event(type, { bubbles:true }));
@@ -67,6 +68,7 @@ const ok = (c, m) => { console.log((c ? '  ✓ ' : '  ✗ ') + m); if(c) passes+
   const ry3 = I.get('memoSet').ry;
   ry3.P6 = rec('P6', '0105/2569', '0040/2570', '2026-12-20', 12000); ry3.P6.egp = { gf:'4100000099' };
   ry3.P7 = rec('P7', '0106/2569', '0040/2570', '2026-12-19', 12000); ry3.P7.egp = { proj:'69110000001' };
+  ry3.P6.company = ry3.P7.company = ry3.P1.company;
   I.get('egpListRender')(); $('egp-list').querySelector('[data-egp="P6"]').click();
   const cp6 = $('egp-edit').querySelector('[data-egcopy]');
   ok(!!cp6 && cp6.getAttribute('data-egcopy') === 'P2' && !/เลข GF/.test(cp6.textContent), 'skips an installment with fewer numbers, names only the empty ones');
@@ -137,6 +139,8 @@ const ok = (c, m) => { console.log((c ? '  ✓ ' : '  ✗ ') + m); if(c) passes+
   const ms = I.get('memoSet');
   ms.ry.P6 = rec('P6', '0106/2569', '0043.1/2570', '2026-12-09', 15000);            /* installment 1 of ย.0043 */
   ms.ry.P7 = rec('P7', '0008/2569', '0043/2570', '2026-12-10', 15000, 'non');       /* รยว. of ยว.0043 (same number, other series) */
+  ms.ry.P6.company = 'บริษัท ทดสอบ W043-70 จำกัด'; ms.ry.P7.company = 'บริษัท ทดสอบ WM046-70 จำกัด';
+  ms.ry.P8 = rec('P8', '0107/2569', '0043/2570', '2026-11-01', 15000);              /* another company whose รย. cites ขย.0043 by mistake (#84) */
   $('egp-mode').querySelector('[data-egmode="k"]').click();
   const kNos = () => [...$('egp-list').querySelectorAll('[data-egq]')].map(b => b.getAttribute('data-egq')).join();
   ok(kNos() === 'WM046-70,W044-70,W043-70', 'step 1 lists only exported ขย. / ย., newest first (' + kNos() + ')');
@@ -145,6 +149,7 @@ const ok = (c, m) => { console.log((c ? '  ✓ ' : '  ✗ ') + m); if(c) passes+
   ok(/ไม่ต้องลง/.test(kRow('W044-70').textContent), 'under 5,000: no project number needed');
   ok(/ยังไม่ลง/.test(kRow('W043-70').textContent) && /ขย\.0043\/2570/.test(kRow('W043-70').textContent) && /ย\.0043\/2570/.test(kRow('W043-70').textContent) && /รย\.0106\/2569/.test(kRow('W043-70').textContent),
     'row: status, ขย. and ย. number, รย. already inspected against it');
+  ok(!/รย\.0107/.test(kRow('W043-70').textContent), 'รย. of another company citing the same ขย. number is not listed under it (#84)');
   ok(/ยว\.0043\/2570/.test(kRow('WM046-70').textContent) && /รยว\.0008\/2569/.test(kRow('WM046-70').textContent) && !/รย\.0106/.test(kRow('WM046-70').textContent), 'ยว. matched to its own รยว. only');
   $('egp-list').querySelector('[data-egq="W043-70"]').click();
   const fk = k => $('egp-edit').querySelector('[data-egk="' + k + '"]');
@@ -165,6 +170,7 @@ const ok = (c, m) => { console.log((c ? '  ✓ ' : '  ✗ ') + m); if(c) passes+
   /* step 2: the รย. of that ย. shows the project number without typing it again */
   $('egp-mode').querySelector('[data-egmode="r"]').click();
   ok(/69119999999/.test(rowOf('P6').textContent) && /ลงแล้ว 2\/7/.test(rowOf('P6').textContent) === false && /ลงแล้ว 1\/7/.test(rowOf('P6').textContent), 'installment รย. (ย.0043.1) inherits the project number: 1 of 7');
+  ok(/รย\.0107/.test(rowOf('P8').textContent) && !/69119999999/.test(rowOf('P8').textContent) && /ยังไม่ลง/.test(rowOf('P8').textContent), 'that รย. does not take the other company\'s project number (#84)');
   ok(/69110000046/.test(rowOf('P7').textContent) && !/69119999999/.test(rowOf('P7').textContent), 'รยว. takes the ยว. number, not the ย. of the same number');
   $('egp-list').querySelector('[data-egp="P6"]').click();
   ok(f('proj').value === '69119999999' && f('d14').value === '2026-11-08' && /มาจาก ขย\.0043\/2570/.test($('egp-edit').textContent), 'edit box shows the inherited number and says where it came from');

@@ -976,7 +976,7 @@
 
   /* VERSION: รุ่นที่ขึ้นหน้าจริง แสดงใต้ชื่อโปรแกรมและท้ายหน้า
      แก้ทุกครั้งที่ติด tag ออกรุ่นใหม่บน master (เช่น v2.0.1) ให้ตรงกับ tag */
-  var APP_VERSION = { tag:'v3.2.3', date:'29 ธ.ค. 2569' };
+  var APP_VERSION = { tag:'v3.2.4', date:'30 ธ.ค. 2569' };
 
   /* CREDIT: ห้ามลบหรือแก้ไข */
   var CREDIT = {
@@ -4769,15 +4769,15 @@
     return fmt1(n) + ' ' + unit + (m ? '\n(' + m[1] + '/' + unit + ')' : '');
   }
   function syDateBE(iso){ var q = String(iso || '').split('-'); return q.length === 3 ? q[2] + '/' + q[1] + '/' + (Number(q[0]) + 543) : ''; }
-  function syInspections(d, k){
+  function syInspections(doc, d, k){
     var kn = findNoKey(d.kNo), out = [];
     if(kn) Object.keys(memoSet && memoSet.ry || {}).forEach(function(no){
-      var r = memoSet.ry[no]; if(ryKind(r).k === k.k && findNoKey(r.kNo) === kn && String(r.rNo || '').trim()) out.push({ no:k.r + '.' + String(r.rNo).trim(), date:r.rDate || r.inspect || '' });
+      var r = memoSet.ry[no]; if(ryKind(r).k === k.k && findNoKey(r.kNo) === kn && String(r.rNo || '').trim() && ryOfDoc(doc, no, r)) out.push({ no:k.r + '.' + String(r.rNo).trim(), date:r.rDate || r.inspect || '' });
     });
     return out.sort(function(a, b){ return a.date < b.date ? -1 : a.date > b.date ? 1 : 0; });
   }
   function buildSy(doc, d){
-    var k = memoKindOf(doc), calls = d.calls || [], nb = Math.max(3, calls.length + 1), insp = syInspections(d, k), tot = memoTotals(d).total;
+    var k = memoKindOf(doc), calls = d.calls || [], nb = Math.max(3, calls.length + 1), insp = syInspections(doc, d, k), tot = memoTotals(d).total;
     return loadExcelJS().then(function(ExcelJS){
       var wb = new ExcelJS.Workbook();
       wb.creator = CREDIT.author; wb.company = CREDIT.org; wb.description = CREDIT.notice; wb.title = 'ใบแสดงรายละเอียดการส่งมอบ ' + k.y + '.' + d.kNo;
@@ -6057,6 +6057,7 @@
      จำนวน = ตามบันทึก (แก้ในหน้าบันทึกได้) ถ้ามี ไม่งั้นตามใบเสนอราคา · รย. จับจากเลข ขย. ที่กรอกในหน้า รย. · ผู้ผลิตจาก DrugCatNow ตาม hospcode (ยังไม่ลากไฟล์ = ว่าง)
      รย. ที่ส่งออกแล้วแต่ไม่มีใบเสนอราคาในประวัติ (ขย. ออกนอกโปรแกรม / ไม่ได้กรอกเลข ขย.) = แถวของตัวเอง ชื่อรายการและยอดตามที่เก็บไว้กับ รย. ไม่มีจำนวน / ราคาต่อหน่วย
        รย. ที่อ้างใบงวด (0054.1/2570) อยู่ใต้ใบเสนอราคาของ ขย. ใบหลัก (ผู้พัฒนาเห็นเอง 29 ธ.ค. 69 · ข้อ 2.90 · #81)
+       รย. ที่เลข ขย. ไปตรงกับใบของบริษัทอื่น = แถวของตัวเองเหมือนกัน พร้อมบอกว่าซ้ำกับใบไหน (ryOfDoc · #84)
      ใบยืม WB / WV ไม่อยู่ในขั้นตอนจัดซื้อ (พี่โอม 29 ธ.ค. 69 · ข้อ 2.88 · #82): ไม่แสดง ไม่นับ จนกว่าจะพิมพ์ wb / wv · บอกจำนวนที่ไม่แสดงไว้เสมอ
        WB ที่มี ภย. / ขย. / รย. ต่อแล้ว (ชุดเลขเก่าก่อนแยก W) ยังแสดง ไม่งั้นค้นเลขบันทึกแล้วขึ้นว่าไม่พบ
      "เลขที่หายไป" รอคำตอบข้อ 75 */
@@ -6064,19 +6065,21 @@
   function findNorm(s){ return String(s == null ? '' : s).toLowerCase().replace(/\./g, ''); }
   function findNoKey(s){ return String(s || '').replace(/\s+/g, '').replace(/^[^\d]*/, ''); }   /* "ขย.0054/2570" → "0054/2570" */
   function findRows(){
-    var byId = {}, ryBy = {}, ryUsed = {}, rows = [], ryAll = memoSet && memoSet.ry || {};
+    var byId = {}, ryBy = {}, ryUsed = {}, ryClash = {}, rows = [], ryAll = memoSet && memoSet.ry || {};
     state.items.forEach(function(it){ byId[it.hospcode] = it; });
     Object.keys(ryAll).forEach(function(no){
       var r = ryAll[no], k = ryKind(r), kn = egpBase(r.kNo); if(!kn || !String(r.rNo || '').trim()) return;
-      (ryBy[k.k + kn] = ryBy[k.k + kn] || []).push(k.r + '.' + String(r.rNo).trim());
+      (ryBy[k.k + kn] = ryBy[k.k + kn] || []).push({ no:no, r:r, t:k.r + '.' + String(r.rNo).trim() });
     });
     var docs = (quoteHist && quoteHist.docs || []).slice().sort(function(a, b){ return String(b.date || '') < String(a.date || '') ? -1 : String(b.date || '') > String(a.date || '') ? 1 : String(b.no) < String(a.no) ? -1 : 1; });
     docs.forEach(function(d){
       var m = d.memo, k = MEMO_KIND[(m && m.kind) || memoKindRule(d)] || MEMO_KIND.drug, nos = quoteMemoNos(d);
       function of(pre){ return nos.filter(function(x){ return x.indexOf(pre + '.') === 0; })[0] || ''; }
       var p = of(k.p), kk = of(k.k), kn = kk ? kk.slice(k.k.length + 1) : '';
-      var rk = kn ? k.k + egpBase(kn) : '', ry = rk && ryBy[rk] || [], calls = m && m.inst && m.calls || [], ml = m && m.lines || [];
-      if(rk && (d.lines || []).length) ryUsed[rk] = 1;
+      var rk = kn ? k.k + egpBase(kn) : '', ry = [], calls = m && m.inst && m.calls || [], ml = m && m.lines || [];
+      if(rk && (d.lines || []).length) (ryBy[rk] || []).forEach(function(x){
+        if(ryOfDoc(d, x.no, x.r)){ ryUsed[x.no] = 1; ry.push(x.t); } else ryClash[x.no] = d.no;   /* เลข ขย. ตรงแต่คนละบริษัท คนละรายการ (#84) */
+      });
       (d.lines || []).forEach(function(l, i){
         var key = String(l.id || l.name || ''), it = byId[l.id] || {};
         var x = ml.filter(function(v){ return String(v.id || v.qname || v.name || '') === key || (!v.id && v.qname === l.name); })[0];
@@ -6090,11 +6093,11 @@
       });
     });
     Object.keys(ryAll).forEach(function(no){
-      var x = ryAll[no], k = ryKind(x), rNo = String(x.rNo || '').trim(), kNo = String(x.kNo || '').trim(); if(!x.done || !rNo || (kNo && ryUsed[k.k + egpBase(kNo)])) return;
+      var x = ryAll[no], k = ryKind(x), rNo = String(x.rNo || '').trim(), kNo = String(x.kNo || '').trim(); if(!x.done || !rNo || ryUsed[no]) return;
       var names = x.items && x.items.length ? x.items : [''], co = ryCo(no, x), kk = kNo ? k.k + '.' + kNo : '', y = kNo ? k.y + '.' + kNo : '', ry = k.r + '.' + rNo, proj = x.egp && x.egp.proj || '';
       var hay = findNorm([kk, y, ry, no, x.inspect, isoShortTh(x.inspect), co, companyHint(co), x.bill, proj, names.join(' ')].join(' ').replace(/\s+/g, ' ')) + ' ' + findNorm([kk, y, ry].join(' ').replace(/\s+/g, ''));
       names.forEach(function(n, i){
-        rows.push({ key:'ry|' + no, noQ:true, w:'', date:x.inspect || '', p:'', k:kk, y:y, calls:[], ry:[ry], proj:proj, company:co, id:'', name:n, generic:'', mfr:'', qty:0, unit:'', price:0, amt:0, total:i ? 0 : +x.total || 0, hay:hay });
+        rows.push({ key:'ry|' + no, noQ:true, clash:ryClash[no] || '', w:'', date:x.inspect || '', p:'', k:kk, y:y, calls:[], ry:[ry], proj:proj, company:co, id:'', name:n, generic:'', mfr:'', qty:0, unit:'', price:0, amt:0, total:i ? 0 : +x.total || 0, hay:hay });
       });
     });
     return rows.sort(function(a, b){ var x = String(a.date || ''), y = String(b.date || ''); return x === y ? 0 : y < x ? -1 : 1; });   /* ใหม่สุดก่อน · วันเดียวกันคงลำดับเดิม */
@@ -6110,7 +6113,7 @@
     tb.innerHTML = shown.map(function(r){
       var top = r.key !== last; last = r.key;
       var docCells = top ? '<td>' + (r.noQ ? '<span style="color:var(--ink-faint)">ไม่มีใบเสนอราคา</span>' : '<b>' + esc(r.w) + '</b>') + '<span class="find-sub">' + esc(isoShortTh(r.date)) + '</span><span class="find-sub">' + esc(r.company) + '</span></td><td>' + esc(r.p) + '</td>' +
-        '<td' + (r.p ? ' data-p="' + esc(r.p) + '"' : '') + '>' + esc(r.k) + (r.y ? '<span class="find-sub">' + esc(r.y) + '</span>' : '') + (r.proj ? '<span class="find-sub">โครงการ ' + esc(r.proj) + '</span>' : '') + '</td>' : '<td></td><td></td><td></td>';
+        '<td' + (r.p ? ' data-p="' + esc(r.p) + '"' : '') + '>' + esc(r.k) + (r.y ? '<span class="find-sub">' + esc(r.y) + '</span>' : '') + (r.clash ? '<span class="find-sub"><b class="pt-up">เลข ' + esc(r.k.split('.')[0]) + '. ซ้ำกับ ' + esc(r.clash) + ' คนละบริษัท ตรวจเลขในหน้า รย.</b></span>' : '') + (r.proj ? '<span class="find-sub">โครงการ ' + esc(r.proj) + '</span>' : '') + '</td>' : '<td></td><td></td><td></td>';
       return '<tr' + (top ? ' class="find-doc"' : '') + '>' + docCells +
         '<td>' + (top ? esc(r.ry.join(' · ')) : '') + '</td>' +
         '<td>' + esc(r.name) + (r.generic ? '<span class="find-sub">' + esc(r.generic) + '</span>' : '') + (r.id || r.mfr ? '<span class="find-sub">' + esc([r.id, r.mfr].filter(Boolean).join(' · ')) + '</span>' : '') +
@@ -6145,10 +6148,20 @@
   function egpKNo(d){ var m = d && d.memo, iss = m && m.issued || {}, x = iss.k || iss.y; return x && String(x.no || '').trim() || ''; }   /* เฉพาะที่ส่งออกแล้ว */
   function egpBase(no){ var s = findNoKey(no), m = /^(\d+)(?:\.\d+)?(\/\d{4})$/.exec(s); return m ? m[1] + m[2] : s; }   /* ย.0030.1/2569 → 0030/2569 */
   function egpKKind(d){ return MEMO_KIND[d.memo && d.memo.kind || memoKindRule(d)] || MEMO_KIND.drug; }
+  /* รย. / รยว. ใบนี้เป็นของใบเสนอราคา d ไหม (ใช้หลังเลข ขย. ตรงกันแล้ว · ผู้ใช้แจ้ง 30 ธ.ค. 69 · ข้อ 2.94 · #84)
+     เลข ขย. ใน รย. พิมพ์เอง พิมพ์ผิดได้: เดิมจับด้วยเลขอย่างเดียว รย. ของบริษัทอื่นจึงไปอยู่ใต้ใบที่ไม่ใช่ของตัวเอง และได้เลขที่โครงการผิดใบ
+     ไม่ใช่ = คนละบริษัท และไม่มีชื่อรายการตรงกันเลย · ชื่อบริษัทใน รย. แก้ได้ จึงเทียบแบบชื่อหนึ่งอยู่ในอีกชื่อ · ไม่มีชื่อบริษัท = ถือว่าใช่ */
+  function coKey(s){ return findNorm(s).replace(/บริษัท|ห้างหุ้นส่วนจำกัด|หจก|จำกัด|มหาชน/g, '').replace(/[\s(),\-]/g, ''); }
+  function coSame(a, b){ a = coKey(a); b = coKey(b); return !a || !b || a.indexOf(b) >= 0 || b.indexOf(a) >= 0; }
+  function ryOfDoc(d, no, r){
+    if(coSame(d.company, ryCo(no, r))) return true;
+    var names = {}; (d.lines || []).concat(d.memo && d.memo.lines || []).forEach(function(l){ [l.name, l.qname].forEach(function(n){ if(n) names[findNorm(n).trim()] = 1; }); });
+    return (r.items || []).some(function(n){ return names[findNorm(n).trim()]; });
+  }
   function egpKDocs(){ return (quoteHist && quoteHist.docs || []).filter(egpKNo); }
   function egpKDoc(r){
     var kn = r && egpBase(r.kNo), k = r && ryKind(r); if(!kn) return null;
-    return egpKDocs().filter(function(d){ return egpKKind(d) === k && egpBase(egpKNo(d)) === kn; })[0] || null;
+    return egpKDocs().filter(function(d){ return egpKKind(d) === k && egpBase(egpKNo(d)) === kn && ryOfDoc(d, r.no, r); })[0] || null;
   }
   /* เลขของ รย. ที่ใช้แสดง / นับ / พิมพ์: เลขที่โครงการ + วันที่ขั้น 1–4 จาก ขย. / ย. แล้วทับด้วยที่ลงกับ รย. */
   function egpOf(n){
@@ -6198,7 +6211,7 @@
   }
   function egpKRys(d){   /* รย. / รยว. ที่ตรวจรับตาม ขย. / ย. นี้ (ทุกงวด) */
     var k = egpKKind(d), kn = egpBase(egpKNo(d)), out = [];
-    Object.keys(memoSet && memoSet.ry || {}).forEach(function(n){ var r = memoSet.ry[n]; if(r && r.done && ryKind(r) === k && egpBase(r.kNo) === kn) out.push(k.r + '.' + r.rNo); });
+    Object.keys(memoSet && memoSet.ry || {}).forEach(function(n){ var r = memoSet.ry[n]; if(r && r.done && ryKind(r) === k && egpBase(r.kNo) === kn && ryOfDoc(d, n, r)) out.push(k.r + '.' + r.rNo); });
     return out;
   }
   function egpKRecs(){
@@ -6287,7 +6300,7 @@
     var r = memoSet.ry[no], kn = String(r.kNo || '').trim(); if(!kn) return null;
     var k = ryKind(r).k, best = null, most = 0;
     egpRecs().forEach(function(x){
-      if(x.no === no || ryKind(x.r).k !== k || String(x.r.kNo || '').trim() !== kn) return;
+      if(x.no === no || ryKind(x.r).k !== k || String(x.r.kNo || '').trim() !== kn || !coSame(ryCo(no, r), ryCo(x.no, x.r))) return;
       var n = egpFill(no, x.no).length;
       if(n > most){ best = x; most = n; }
     });
@@ -6459,7 +6472,7 @@
       function of(pre){ return nos.filter(function(x){ return x.indexOf(pre + '.') === 0; })[0] || ''; }
       var p = of(k.p); if(!p) return;
       var kk = of(k.k), kn = kk.slice(k.k.length + 1), lines = m.lines && m.lines.length ? m.lines : d.lines || [];
-      var rys = kk ? (byK[k.k + '.' + egpBase(kn)] || []).slice().sort(function(a, b){ return shNoCmp(memoSet.ry[a].rNo, memoSet.ry[b].rNo) || 0; }) : [];
+      var rys = kk ? (byK[k.k + '.' + egpBase(kn)] || []).filter(function(n){ return ryOfDoc(d, n, memoSet.ry[n]); }).sort(function(a, b){ return shNoCmp(memoSet.ry[a].rNo, memoSet.ry[b].rNo) || 0; }) : [];
       /* ย. ใช้เลขเดียวกับ ขย. ขึ้นเมื่อส่งออก ย. (หรือใบงวด) แล้ว หรือมีใบตรวจรับแล้ว (บันทึกเก่าไม่มีเวลาส่งออก) */
       var y = kk && (iss.y || (m.calls || []).some(function(c){ return c.issued; }) || rys.length) ? k.y + '.' + kn : '';
       var egp = rys.map(egpOf), sums = rys.map(function(n){ return crRow(n).total; }), crs = rys.map(function(n){ return memoSet.ry[n].cr; });

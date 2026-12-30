@@ -145,7 +145,10 @@ let fails = 0; const ok = (c, m) => { console.log((c ? '  ✓ ' : '  ✗ ') + m)
       lines:[{ id:'F1', name:'DRUG ONE 2 ML INJECTION', unit:'กล่อง', pack:'1 กล่อง (10 AMP)', qty:100, price:160, gpu:'111111' },
              { id:'F2', name:'DRUG ONE 10 ML INJECTION', unit:'กล่อง', pack:'1 กล่อง (5 AMP)', qty:60, price:300, gpu:'222222' }],
       calls:[{ qty:{ F1:50, F2:30 }, date:'2026-11-02' }, { qty:{ F1:50 }, date:'2027-04-23' }] };
+    I.get('memoSet').ry.P001.company = syDoc.company;   /* รย.0012 = this order; the other รย. with the same ขย. below is another company's (#84) */
+    I.get('memoSet').ry.P0X = rec('P0X', '0099/2569', '0030/2570');
     const blob = await I.get('buildSy')(syDoc, syD);
+    delete I.get('memoSet').ry.P0X;
     const sb = Buffer.from(await new Promise((res, rej) => { const fr = new w.FileReader(); fr.onload = () => res(fr.result); fr.onerror = rej; fr.readAsArrayBuffer(blob); }));
     fs.writeFileSync(OUT + '/sy-test.xlsx', sb);
     const swb = new ExcelJS.Workbook(); await swb.xlsx.load(sb); const sw = swb.worksheets[0];

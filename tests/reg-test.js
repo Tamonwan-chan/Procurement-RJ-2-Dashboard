@@ -43,6 +43,8 @@ const until = async (f, ms) => { for(let t = 0; t < (ms || 8000); t += 20){ if(f
     P3:ry('P3', '1402/2569', '0030.2/2570', 10000, { gf:'4100000003' }),
     P4:Object.assign(ry('P4', '1403/2569', '0003/2570', 99, { gf:'4100000009' }), { done:false })   /* รย. not issued: ignored */
   };
+  seed.ry.P1.company = 'บริษัท ทดสอบ หนึ่ง จำกัด'; seed.ry.P2.company = seed.ry.P3.company = 'บริษัท ทดสอบ สี่ จำกัด';
+  seed.ry.P5 = ry('P5', '1404/2569', '0003/2570', 777, { gf:'4100000005' });   /* another company's รย. citing ขย.0003 by mistake: not on that row (#84) */
   I.set('memoSet', seed);
   I.set('todayIso', () => '2026-12-24');
 
